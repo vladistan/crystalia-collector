@@ -396,6 +396,62 @@ def test_dict_from_pairs_curie_cache_caps_and_self_clears():
     assert len(loader._pairs_profile_cache[Descriptor]["curie_cache"]) <= 10
 
 
+def test_curie_cache_metrics_reports_hits_misses_clears_and_resets():
+    """curie_cache_metrics tallies hit/miss/clear counts since the last read,
+    reports current cache size, and resets the counters (not the cache)."""
+    from crystalia_collector._vendor.pydantic_rdf_loader import PydanticRDFLoader
+
+    loader = PydanticRDFLoader()
+    pairs = [("https://w3id.org/crystalia/hasType", "https://w3id.org/crystalia/dtype/a")]
+
+    # subject is converted too, so each distinct subject costs one miss; the
+    # shared value hits on its second use.
+    loader.dict_from_pairs(Descriptor, subject="cryd:s1", pairs=pairs)  # subj miss, value miss
+    loader.dict_from_pairs(Descriptor, subject="cryd:s2", pairs=pairs)  # subj miss, value hit
+
+    metrics = loader.curie_cache_metrics(Descriptor)
+    assert metrics == {"hits": 1, "misses": 3, "clears": 0, "size": 3}
+    assert loader.curie_cache_metrics(Descriptor) == {"hits": 0, "misses": 0, "clears": 0, "size": 3}
+
+    loader._CURIE_CACHE_MAX = len(loader._pairs_profile_cache[Descriptor]["curie_cache"])
+    loader.dict_from_pairs(Descriptor, subject="cryd:s3", pairs=pairs)  # overflow -> clear, then miss x2
+    assert loader.curie_cache_metrics(Descriptor)["clears"] == 1
+
+
+def test_record_dict_from_pairs_cache_metrics_sets_span_data():
+    """rdf.record_dict_from_pairs_cache_metrics reports the active span's
+    cache hit/miss/clear/size data, and is a no-op with no active span."""
+    import sentry_sdk
+
+    from crystalia_collector import rdf
+
+    rdf.dict_from_pairs(
+        Descriptor,
+        "cryd:top1",
+        [("https://w3id.org/crystalia/hasType", "https://w3id.org/crystalia/dtype/glimpse")],
+    )
+
+    rdf.record_dict_from_pairs_cache_metrics(Descriptor)  # no active span: no-op, no raise
+
+    captured: list[dict] = []
+    sentry_sdk.init(
+        dsn="https://key@example.com/1",
+        traces_sample_rate=1.0,
+        before_send_transaction=lambda e, _h: captured.append(e) or None,
+    )
+    try:
+        with sentry_sdk.start_transaction(op="test", name="test"):
+            rdf.record_dict_from_pairs_cache_metrics(Descriptor)
+        assert captured
+        assert "curie_cache_hits" in captured[0]["contexts"]["trace"]["data"]
+    finally:
+        client = sentry_sdk.get_client()
+        if client.is_active():
+            client.close()
+        for scope in (sentry_sdk.get_global_scope(), sentry_sdk.get_isolation_scope(), sentry_sdk.get_current_scope()):
+            scope.set_client(None)
+
+
 def test_dict_from_pairs_warm_loader_is_fast(short_file_single_descriptor):
     """Amortized per-subject cost on a warm (reused) loader instance stays well
     under the naive per-call implementation's ~61us/subject. Threshold is

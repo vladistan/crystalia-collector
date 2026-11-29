@@ -577,9 +577,12 @@ class PydanticRDFLoader(Loader):
             def convert(uri: str) -> str:
                 hit = curie_cache.get(uri)
                 if hit is not None:
+                    profile["curie_cache_hits"] += 1
                     return hit
+                profile["curie_cache_misses"] += 1
                 if len(curie_cache) >= self._CURIE_CACHE_MAX:
                     curie_cache.clear()
+                    profile["curie_cache_clears"] += 1
                 value = self._uri_to_curie_indexed(uri, prefixes, prefix_index)
                 curie_cache[uri] = value
                 return value
@@ -661,12 +664,34 @@ class PydanticRDFLoader(Loader):
             "prefixes": prefixes,
             "prefix_index": self._build_prefix_index(prefixes),
             "curie_cache": {},
+            "curie_cache_hits": 0,
+            "curie_cache_misses": 0,
+            "curie_cache_clears": 0,
             "predicate_to_field": predicate_to_field,
             "lang_field_kinds": lang_field_kinds,
             "list_fields": list_fields,
         }
         self._pairs_profile_cache[target_class] = profile
         return profile
+
+    def curie_cache_metrics(self, target_class: type[BaseModel]) -> dict[str, int]:
+        """Snapshot and reset ``target_class``'s curie_cache hit/miss/clear counts.
+
+        Counts are relative to the previous call -- each call returns the delta
+        since it was last read, then zeroes the counters. ``size`` is the cache's
+        current entry count (not reset).
+        """
+        profile = self._pairs_profile(target_class, None)
+        metrics = {
+            "hits": profile["curie_cache_hits"],
+            "misses": profile["curie_cache_misses"],
+            "clears": profile["curie_cache_clears"],
+            "size": len(profile["curie_cache"]),
+        }
+        profile["curie_cache_hits"] = 0
+        profile["curie_cache_misses"] = 0
+        profile["curie_cache_clears"] = 0
+        return metrics
 
     def _build_predicate_to_field_map(
         self,

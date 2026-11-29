@@ -11,6 +11,7 @@ from functools import lru_cache
 from importlib.resources import as_file, files
 from typing import Any
 
+import sentry_sdk
 from linkml_runtime import SchemaView
 from pydantic import BaseModel
 from rdflib import Graph
@@ -112,3 +113,19 @@ def dict_from_pairs(
         iri_to_id=iri_to_id,
         cached=cached,
     )
+
+
+def record_dict_from_pairs_cache_metrics(type_class: type[Thing]) -> None:
+    """Report dict_from_pairs's internal curie cache hits/misses/clears/size for
+    ``type_class`` on the active Sentry span, then reset the hit/miss/clear
+    counters. Call once per load/harvest run, e.g. when closing that run's span.
+    No-op if Sentry has no active span.
+    """
+    span = sentry_sdk.get_current_span()
+    if span is None:
+        return
+    metrics = _pairs_loader().curie_cache_metrics(type_class)
+    span.set_data("curie_cache_hits", metrics["hits"])
+    span.set_data("curie_cache_misses", metrics["misses"])
+    span.set_data("curie_cache_clears", metrics["clears"])
+    span.set_data("curie_cache_size", metrics["size"])
