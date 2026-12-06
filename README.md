@@ -57,8 +57,8 @@ Every descriptor's IRI is content-addressed and minted by `crystalia-data-model`
 the same type and value are the same IRI, regardless of which file or run
 produced them.
 
-Two CURIE namespaces, split by role: `cryd:` (`https://crystalia.link/data/`)
-is instance-data-only — every Descriptor and Item id. `crys:`
+Two CURIE namespaces, split by role: `cryd:` (opaque prefix `https://crystalia.link/data/`,
+not a dereferenceable URL) is instance-data-only — every Descriptor and Item id. `crys:`
 (`https://w3id.org/crystalia/`) is reserved for type/schema CURIEs, e.g. a
 descriptor's `hasType` value `crys:dtype/<name>`. This is a breaking
 consumer-contract change from DM v2.0.0, where the type registry lived under

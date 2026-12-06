@@ -223,7 +223,7 @@ VERY_LOW        — e.g., length, date, or name individually
 | Prefix | Namespace |
 |--------|-----------|
 | `crys` | `https://w3id.org/crystalia/` |
-| `cryd` | `https://crystalia.link/data/` |
+| `cryd` | `https://crystalia.link/data/` (opaque prefix, not a dereferenceable URL) |
 | `dct` | `http://purl.org/dc/terms/` |
 | `qudt` | `http://qudt.org/schema/qudt/` |
 

@@ -1,4 +1,4 @@
-# DM v2 Surface Survey (plan 03, step 11.5)
+# DM v2 Surface Survey
 
 Survey of what `crystalia-data-model` v2 the collector actually calls, as of the vendored copy at
 `src/crystalia_data_model/VENDORED.md` (main@`5319a2a`, v2.1.1). Survey only — no code changes
@@ -83,8 +83,8 @@ Methods/descriptor families actually emitted: `glimpse*` (5 file variants + `gli
    `Descriptor(...)` instead of a `mint_*` call, it would silently skip validation rather than
    fail loudly. Open question: tighten the gate to assert (not silently skip) once confirmed that
    every emitted type is registry-known, or keep it as a deliberate future-proofing escape hatch?
-3. **`HarvestRecord` has no operator/hostname/cliOptions slots** — tracked separately as plan 03
-   step 11.8 (tower-coordinate with tavuk-crysDM); flagged here for completeness, not re-opened.
+3. **`HarvestRecord` has no operator/hostname/cliOptions slots** — a known gap, tracked
+   separately with the DM maintainers; flagged here for completeness, not re-opened.
 4. **Collector-side role-kwarg maps (`_FIELD_TO_ROLE`) duplicate `TypeEntry.children.roles`.**
    The DM already carries each field composite's role names/order in the registry; the collector
    maintains a parallel hand-written mapping. Open question: worth reading role names from

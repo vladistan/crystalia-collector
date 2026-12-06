@@ -20,12 +20,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Breaking release: the collector emits crystalia-data-model (DM) v2. Every
 collection produced by 0.x is invalid under DM v2. Local collections are
-re-collected in plan 03 Phase 3. S3-published outputs are re-harvested after
-this release, in Phase 12.
+re-collected; S3-published outputs are re-harvested after this release.
 
 Supersession: the 0.3.0 interim fix at main@c3c507918fc5f0eddb43733b71450ff2b63baec3
-(FR-011, no per-file `coverage` on md5-head) is superseded by the forward
-migration to DM v2, not reverted.
+(dropping the per-file `coverage` slot on md5-head) is superseded by the
+forward migration to DM v2, not reverted.
 
 ### Breaking
 - DM v2 IRIs: every descriptor IRI changes. Descriptors are minted by the
@@ -48,7 +47,7 @@ migration to DM v2, not reverted.
 - `merge` command: combines `annotate` partition outputs into one DM-valid
   catalog with one harvest record.
 - `--exclude` path filter on `run` and `list`.
-- Sentry performance tracing (plan 03 step 11.7). `run` and `annotate` open
+- Sentry performance tracing. `run` and `annotate` open
   one `cli` transaction. `run_pipeline` adds a `method` span per method
   (tag `method=<id>`) and a `task_file` span per `ProcessPoolExecutor.submit`.
   The trace header goes to the worker, which joins the same trace and emits
@@ -71,7 +70,7 @@ migration to DM v2, not reverted.
 
 ### Verified
 
-- **Plan 03 Step 11.3, Security Review:**
+- **Security Review:**
   - Vendored DM: `src/crystalia_data_model/` is byte-identical to tag v2.1.1
     (`5319a2a`, the SHA in `VENDORED.md`), checked with `git archive` and
     `diff -r`. The plan text names v2.0.0; the vendored tree is v2.1.1.
@@ -96,7 +95,7 @@ migration to DM v2, not reverted.
     given, no path outside it, and no credential value or shape in the TTL,
     console output or any file under the run directory.
 
-- **Plan 03 Step 11.1, Realistic End-to-End and Failure Exercise:**
+- **Realistic End-to-End and Failure Exercise:**
   - Local harvest over a mixed-format corpus (xlsx, docx, jar, npz, gz, jpg,
     png, gif, nested dirs, one 3 GB sparse file) with every registered
     method: 174 files processed, 0 failed, 299 descriptors, 24 items, 0
@@ -113,7 +112,7 @@ migration to DM v2, not reverted.
   - Unknown type: does **not** fail the run as the plan expects.
     `combine_descriptors` (`work.py`) only calls `ensure_valid()` when a
     descriptor's `hasType` is already a key in the DM registry — a
-    documented Ph1 carve-out so legacy non-DM-minted types (`md5-chunk`,
+    deliberate carve-out so legacy non-DM-minted types (`md5-chunk`,
     `relpath`) skip a check they were never meant to pass. A genuinely
     unknown `hasType` satisfies that same gate (it isn't in the registry
     either) and is written through unvalidated. `ensure_valid()` itself
@@ -132,7 +131,7 @@ migration to DM v2, not reverted.
 ## [0.3.0] - 2026-09-25
 
 ### Changed
-- FR-011: md5-head (and md5-Ngb chunk) descriptors no longer carry per-file
+- md5-head (and md5-Ngb chunk) descriptors no longer carry per-file
   `coverage` (content-addressed nodes carry only facts derived from
   type+value). Consumers derive md5-head coverage = min(length / file-size, 1).
   Vendored crystalia-data-model @57639cf: Descriptor.coverage optional.

@@ -72,7 +72,7 @@ def annotate(
 ) -> None:
     """Annotate files with metadata from a task file (local or S3 entries).
 
-    Writes DM v2 descriptors to `output_file` (Turtle, no Items, no harvest record --
+    Writes descriptors to `output_file` (Turtle, no Items, no survey/catalog --
     partition output is intermediate) and a `(dir, name, child IRI)`
     sidecar to `output_file + ".sidecar"` for `merge` to reconstruct directory
     membership.
@@ -232,13 +232,13 @@ def merge(
         typer.Argument(help="Turtle output(s) from `annotate`; each needs a matching .sidecar"),
     ],
     output: Annotated[Path, typer.Option("-o", "--output", help="Output file path")] = Path("catalog.ttl"),
-    root: Annotated[str, typer.Option("--root", help="Source root recorded on the harvest record")] = "",
+    root: Annotated[str, typer.Option("--root", help="Source root recorded on the survey")] = "",
     method: Annotated[
         list[str] | None,
         typer.Option("--method", help="Method id(s) used to produce the partitions (repeatable)"),
     ] = None,
 ) -> None:
-    """Merge `annotate` partition outputs into one DM-valid catalog with one harvest record."""
+    """Merge `annotate` partition outputs into one DM-valid catalog with one survey and catalog."""
     try:
         from crystalia_collector.merge import merge as merge_impl
 

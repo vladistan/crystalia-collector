@@ -11,7 +11,7 @@ src/crystalia_collector/
   app.py            # Typer CLI entry point (list, annotate, checksum, combine, run, merge, test-sentry)
   config.py         # Pydantic Settings (env vars, TOML files)
   work.py           # Core workflow: list dirs, generate tasks, compute annotations, run pipeline
-  merge.py          # merge: combine annotate partitions into one DM-valid catalog + harvest record
+  merge.py          # merge: combine annotate partitions into one DM-valid catalog + survey
   scan_paths.py     # Path scanning and exclusion helpers
   bookend_*.py      # bookend / bookend-dir descriptor scanners
   s3_iface.py       # Legacy S3 facade (delegates to source/s3.py)
@@ -53,7 +53,7 @@ crystalia-collector annotate <task-file> [--output-file F] [--partials-dir D]   
 crystalia-collector checksum <uri> [--offset N] [--length N]                    # Checksum of a single file
 crystalia-collector combine <dir> -o <out> [-f turtle|text]                     # Combine per-item Turtle files into one catalog
 crystalia-collector run <source> [-o out] [--method M]... [-w N] [--partials-dir D] [--exclude P]...  # Local end-to-end pipeline; fail-closed
-crystalia-collector merge <listing-manifest> <partition.ttl>... -o <out> [--root R] [--method M]...      # Merge annotate partitions; one harvest record
+crystalia-collector merge <listing-manifest> <partition.ttl>... -o <out> [--root R] [--method M]...      # Merge annotate partitions; one survey + catalog
 crystalia-collector test-sentry                                                 # Send a test event to Sentry
 ```
 
@@ -73,11 +73,11 @@ docker build -t crystalia-collector .  # Build container
 
 ## Key Details
 
-- Version 1.0.0; DM v2 output (breaking vs 0.x; see changelog.md)
+- Version 1.0.0; DM v4.0.0 output (see changelog.md)
 - Python 3.13+, hatchling build backend, uv for dependency management
 - Entry point: `crystalia-collector` -> `crystalia_collector.app:app`
 - Coverage minimum: 80%
 - MyPy strict mode enabled
 - S3 tests require real AWS credentials (skipped automatically when unavailable)
-- Tests ignore `legacy/` and `data_model/` directories
+- Tests ignore `legacy/` directory
 - Nextflow pipelines in `pipelines/`, Pulumi infrastructure in `infrastructure/`

@@ -1,6 +1,6 @@
 """Merge partitioned task-file harvests into one complete, DM-valid output.
 
-Each partition comes from `annotate`: a Turtle file of DM v2 descriptors plus a
+Each partition comes from `annotate`: a Turtle file of descriptors plus a
 `(dir, name, child IRI)` sidecar (RDF carries no rollup name/child pairs, DM
 consumer contract deviation 1). `merge` groups sidecar entries by directory,
 checks each directory's entry count against the listing manifest's expected
@@ -65,7 +65,7 @@ def merge(
     method_ids: list[str],
     item_id_factory: ItemIdFactory | None = None,
 ) -> None:
-    """Merge `annotate` partition outputs into one DM-valid catalog with one harvest record.
+    """Merge `annotate` partition outputs into one DM-valid catalog with one survey and catalog.
 
     Raises `IncompleteRollup` and writes nothing if any directory's sidecar entry
     count falls short of the listing manifest's expected count for it.
