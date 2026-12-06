@@ -1,34 +1,85 @@
 @prefix cryd: <https://w3id.org/crystalia/data/> .
 @prefix crys: <https://w3id.org/crystalia/> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema1: <http://schema.org/> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-<https://w3id.org/crystalia/data/harvest/00000000-0000-0000-0000-000000000000> a crys:HarvestRecord ;
-    crys:cliOptions "{\"command\": \"run\", \"exclude\": [], \"format\": \"turtle\", \"methods\": [\"zip-cd\"], \"workers\": 1}" ;
-    crys:collectorVersion "1.0.1" ;
-    crys:endedAt "2024-01-01T00:00:00+00:00"^^xsd:dateTime ;
+<https://w3id.org/crystalia/data/catalog/00000000-0000-0000-0000-000000000000> a crys:Catalog ;
+    rdfs:label "formats" ;
+    dct:conformsTo <https://w3id.org/crystalia/schema/4.0.0> ;
+    prov:wasGeneratedBy <https://w3id.org/crystalia/data/survey/00000000-0000-0000-0000-000000000000> ;
+    crys:descriptorCount 3 ;
     crys:hasRoot cryd:recorded-item-0001 ;
-    crys:hostname "recorded-host" ;
-    crys:operator "recorded-operator" ;
-    crys:sourceRoot "/recorded/fixture/formats" ;
-    crys:startedAt "2024-01-01T00:00:00+00:00"^^xsd:dateTime ;
-    crys:usesMethod <https://w3id.org/crystalia/data/method/6995541fd8e4452de855f09acde00771> .
+    crys:itemCount 2 .
+
+cryd:recorded-item-0002 a crys:Item ;
+    rdfs:label "a.zip" ;
+    dct:isPartOf cryd:recorded-item-0001 ;
+    crys:hasDescriptor cryd:b8d7b8ce42c7740527086b4d2541efcf,
+        cryd:c0bba6afdd2bf55fd9c5e742a7444739 ;
+    crys:itemKind <file> .
+
+<https://w3id.org/crystalia/data/association/906d442203093fd79e6a4339e063e682> a prov:Association ;
+    rdfs:label "crystalia-collector as collector following zip-cd" ;
+    prov:agent <https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> ;
+    prov:hadPlan <https://w3id.org/crystalia/data/method/6995541fd8e4452de855f09acde00771> ;
+    prov:hadRole <https://w3id.org/crystalia/data/role/a729e03dda891b3f0e6f3a78539e6f53> .
+
+<https://w3id.org/crystalia/data/association/f0893f76a4882250812584e38db72296> a prov:Association ;
+    rdfs:label "recorded-operator as operator" ;
+    prov:agent <https://w3id.org/crystalia/data/agent/2ced5ccb66b39fe55f9507839b0cbd44> ;
+    prov:hadRole <https://w3id.org/crystalia/data/role/664475a053b22946198246cf70a9959f> .
 
 cryd:b8d7b8ce42c7740527086b4d2541efcf a crys:Descriptor ;
+    prov:value "0c2038c26f42c589e78321629e4fe13a" ;
     crys:hasType <https://w3id.org/crystalia/dtype/zip-cd> ;
-    crys:length 104 ;
-    crys:value "0c2038c26f42c589e78321629e4fe13a" .
+    crys:length 104 .
+
+cryd:ba793556f4686af45eaca6550e137b04 a crys:Descriptor ;
+    prov:value "." ;
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
 
 cryd:c0bba6afdd2bf55fd9c5e742a7444739 a crys:Descriptor ;
-    crys:hasType <https://w3id.org/crystalia/dtype/relpath> ;
-    crys:value "a.zip" .
+    prov:value "a.zip" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
+
+<https://w3id.org/crystalia/data/location/065928d643cae100c088ec168738bc9c> a crys:Host ;
+    rdfs:label "recorded-host" .
+
+<https://w3id.org/crystalia/data/location/8cadb058b60f2df2898ecc1ec16442e4> a crys:StorageLocation ;
+    rdfs:label "/recorded/fixture/formats" ;
+    crys:locator </recorded/fixture/formats> .
+
+<https://w3id.org/crystalia/data/survey/00000000-0000-0000-0000-000000000000> a crys:Survey ;
+    rdfs:label "survey of formats at 2024-01-01T00:00:00+00:00" ;
+    schema1:runtimePlatform "Python 3.13.7" ;
+    prov:atLocation <https://w3id.org/crystalia/data/location/065928d643cae100c088ec168738bc9c> ;
+    prov:endedAtTime "2024-01-01T00:00:00+00:00"^^xsd:dateTime ;
+    prov:qualifiedAssociation <https://w3id.org/crystalia/data/association/906d442203093fd79e6a4339e063e682>,
+        <https://w3id.org/crystalia/data/association/f0893f76a4882250812584e38db72296> ;
+    prov:startedAtTime "2024-01-01T00:00:00+00:00"^^xsd:dateTime ;
+    prov:wasAssociatedWith <https://w3id.org/crystalia/data/agent/2ced5ccb66b39fe55f9507839b0cbd44>,
+        <https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> ;
+    crys:cliOptions "{\"command\": \"run\", \"exclude\": [], \"format\": \"turtle\", \"methods\": [\"zip-cd\"], \"workers\": 1}" ;
+    crys:usesMethod <https://w3id.org/crystalia/data/method/6995541fd8e4452de855f09acde00771> ;
+    crys:usesRoot cryd:recorded-item-0001 .
+
+<https://w3id.org/crystalia/data/agent/2ced5ccb66b39fe55f9507839b0cbd44> a prov:Person ;
+    rdfs:label "recorded-operator" .
+
+<https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> a crys:Collector ;
+    rdfs:label "crystalia-collector" ;
+    schema1:softwareVersion "1.0.1" .
 
 <https://w3id.org/crystalia/data/method/6995541fd8e4452de855f09acde00771> a crys:Method ;
     rdfs:label "zip-cd" ;
     crys:parameters "block_size=5:16384" .
 
 cryd:recorded-item-0001 a crys:Item ;
-    rdfs:label "a.zip" ;
-    crys:hasDescriptor cryd:b8d7b8ce42c7740527086b4d2541efcf,
-        cryd:c0bba6afdd2bf55fd9c5e742a7444739 .
+    rdfs:label "formats" ;
+    prov:atLocation <https://w3id.org/crystalia/data/location/8cadb058b60f2df2898ecc1ec16442e4> ;
+    crys:hasDescriptor cryd:ba793556f4686af45eaca6550e137b04 ;
+    crys:itemKind <directory> .
 

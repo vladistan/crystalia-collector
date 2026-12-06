@@ -1,0 +1,50 @@
+---
+id: http://purl.org/dc/terms
+name: dcterms
+title: Dublin Core subset used by Crystalia
+description: |-
+  The DCMI Metadata Terms the Crystalia data model builds on, and no others.
+  Crystalia classes narrow these slots to their own ranges.
+license: CC-BY-4.0
+see_also:
+  - https://www.dublincore.org/specifications/dublin-core/dcmi-terms/
+
+prefixes:
+  dct: http://purl.org/dc/terms/
+  linkml: https://w3id.org/linkml/
+
+default_prefix: dct
+default_range: string
+
+imports:
+  - linkml:types
+  - crystalia_base
+
+slots:
+  isPartOf:
+    description: A resource that physically or logically includes this one
+    range: Thing
+    multivalued: false
+    required: false
+    slot_uri: dct:isPartOf
+
+  identifier:
+    description: An unambiguous reference to the resource within some context, such as a DOI or an accession number
+    range: string
+    multivalued: true
+    required: false
+    slot_uri: dct:identifier
+
+  license:
+    description: The URI of a legal document giving permission to use the resource
+    range: uri
+    multivalued: false
+    required: false
+    slot_uri: dct:license
+
+  conformsTo:
+    description: An established standard the resource conforms to
+    range: uri
+    multivalued: false
+    required: false
+    slot_uri: dct:conformsTo

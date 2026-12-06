@@ -22,7 +22,7 @@ _PENDING = "robustness: default value, pending spec check"
 
 _FACTS: tuple[TypeEntry, ...] = (
     fact_leaf("filename", Grade.LOCATION, doc=f"the object's base name; {_PENDING}"),
-    fact_leaf("relpath", Grade.LOCATION, doc=f"path relative to the harvest root; {_PENDING}"),
+    fact_leaf("relpath", Grade.LOCATION, doc=f"path from the survey root; varies with where it starts; {_PENDING}"),
     fact_leaf("file-size", Grade.COMPARISON, doc=f"size in bytes; {_PENDING}"),
     fact_leaf("count", Grade.COMPARISON, doc=f"number of entries in a directory; {_PENDING}"),
     fact_leaf("format", Grade.COMPARISON, doc=f"detected format id; {_PENDING}"),

@@ -638,7 +638,7 @@ class Registry:
 
 @cache
 def default_registry() -> Registry:
-    """The v2 type table: structural rows plus every lane's rows."""
+    """The v2 type table: structural rows plus the rows of every row module."""
     from crystalia_data_model.types import rows
 
     return Registry((*STRUCTURAL_ROWS, *rows.ROWS))

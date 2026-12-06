@@ -1,0 +1,233 @@
+---
+id: http://www.w3.org/ns/prov
+name: prov
+title: PROV subset used by Crystalia
+description: |-
+  The W3C PROV-O terms the Crystalia data model builds on, and no others.
+  Crystalia classes inherit from these and Crystalia slots specialise these slots.
+license: W3C Software and Document License
+see_also:
+  - https://www.w3.org/TR/prov-o/
+
+prefixes:
+  prov: http://www.w3.org/ns/prov#
+  linkml: https://w3id.org/linkml/
+
+default_prefix: prov
+default_range: string
+
+imports:
+  - linkml:types
+  - crystalia_base
+  - dcterms
+  - schemaorg
+
+classes:
+  Entity:
+    is_a: Thing
+    class_uri: prov:Entity
+    description: A physical, digital or conceptual thing with some fixed aspects
+
+  Plan:
+    is_a: Entity
+    class_uri: prov:Plan
+    description: An entity that describes how an activity is carried out
+
+  Collection:
+    is_a: Entity
+    class_uri: prov:Collection
+    description: An entity that gives a structure to its member entities
+
+  Activity:
+    is_a: Thing
+    class_uri: prov:Activity
+    description: Something that happens over a period of time and acts on entities
+    slots:
+      - startedAtTime
+      - endedAtTime
+      - wasAssociatedWith
+      - qualifiedAssociation
+      - atLocation
+
+  Agent:
+    is_a: Thing
+    class_uri: prov:Agent
+    description: Something that bears responsibility for an activity
+    slots:
+      - actedOnBehalfOf
+    slot_usage:
+      label:
+        required: true
+
+  Person:
+    is_a: Agent
+    class_uri: prov:Person
+    description: >-
+      An agent that is a human. Its id is the person's own URI, such as an
+      ORCID, when there is one.
+    notes:
+      - >-
+        PROV gives a person no properties. If more is needed, describe a
+        person with FOAF (name, account, homepage) and type the node
+        foaf:Person as well.
+
+  SoftwareAgent:
+    is_a: Agent
+    class_uri: prov:SoftwareAgent
+    mixins:
+      - Entity
+    description: >-
+      An agent that is running software. Also an entity, so one release can
+      revise another. PROV gives it no properties; the version, build
+      identifier and repository are added here from schema.org and Dublin Core.
+    slots:
+      - softwareVersion
+      - identifier
+      - codeRepository
+      - wasRevisionOf
+    slot_usage:
+      identifier:
+        description: >-
+          The exact build: a commit id, a package URL such as
+          pkg:pypi/name@version, or a Software Heritage id
+      wasRevisionOf:
+        range: SoftwareAgent
+        description: The earlier release this release replaces
+
+  Role:
+    is_a: Thing
+    class_uri: prov:Role
+    description: The function an agent had in an activity
+    slot_usage:
+      label:
+        required: true
+
+  Association:
+    is_a: Thing
+    class_uri: prov:Association
+    description: >-
+      The qualified form of wasAssociatedWith: which agent had a role in an
+      activity and which plan it followed
+    slots:
+      - agent
+      - hadPlan
+      - hadRole
+    slot_usage:
+      label:
+        required: true
+
+  Location:
+    is_a: Thing
+    class_uri: prov:Location
+    description: >-
+      An identifiable place, such as a host, a directory or a bucket prefix.
+      PROV gives a location no properties; locator and isPartOf are added
+      here from Crystalia and Dublin Core.
+    slots:
+      - locator
+      - isPartOf
+    slot_usage:
+      label:
+        required: true
+      isPartOf:
+        range: Location
+        description: >-
+          A larger place that contains this one, such as the bucket of a
+          prefix or the site of a host
+
+slots:
+  startedAtTime:
+    description: When an activity started
+    range: datetime
+    slot_uri: prov:startedAtTime
+
+  endedAtTime:
+    description: When an activity ended
+    range: datetime
+    slot_uri: prov:endedAtTime
+
+  wasAssociatedWith:
+    description: An agent that had a role in an activity
+    range: Agent
+    multivalued: true
+    slot_uri: prov:wasAssociatedWith
+
+  qualifiedAssociation:
+    description: An association that says which agent followed which plan in an activity
+    range: Association
+    multivalued: true
+    slot_uri: prov:qualifiedAssociation
+
+  agent:
+    description: The agent of an association
+    range: Agent
+    required: true
+    slot_uri: prov:agent
+
+  hadPlan:
+    description: The plan the agent followed
+    range: Plan
+    slot_uri: prov:hadPlan
+
+  hadRole:
+    description: The role the agent had in the activity
+    range: Role
+    slot_uri: prov:hadRole
+
+  actedOnBehalfOf:
+    description: An agent this agent acted for and answers to
+    range: Agent
+    multivalued: true
+    slot_uri: prov:actedOnBehalfOf
+
+  atLocation:
+    description: Where an activity happened or where an entity is
+    range: Location
+    slot_uri: prov:atLocation
+
+  value:
+    description: A direct representation of an entity as a literal
+    range: string
+    slot_uri: prov:value
+
+  wasGeneratedBy:
+    description: The activity that produced an entity
+    range: Activity
+    slot_uri: prov:wasGeneratedBy
+
+  wasDerivedFrom:
+    description: An entity this entity was made from
+    range: Entity
+    multivalued: true
+    slot_uri: prov:wasDerivedFrom
+
+  wasRevisionOf:
+    description: Earlier versions this entity revises
+    range: Entity
+    slot_uri: prov:wasRevisionOf
+    is_a: wasDerivedFrom
+
+  hadPrimarySource:
+    description: The original source an entity was taken from
+    range: Entity
+    multivalued: true
+    slot_uri: prov:hadPrimarySource
+    is_a: wasDerivedFrom
+
+  alternateOf:
+    description: Another entity that presents the same thing in a different form
+    range: Entity
+    multivalued: true
+    slot_uri: prov:alternateOf
+
+  hadMember:
+    description: An entity that belongs to a collection
+    range: Entity
+    multivalued: true
+    slot_uri: prov:hadMember
+
+  used:
+    description: An entity an activity used
+    range: Entity
+    multivalued: true
+    slot_uri: prov:used

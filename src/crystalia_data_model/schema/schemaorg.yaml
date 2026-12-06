@@ -1,0 +1,48 @@
+---
+id: http://schema.org
+name: schemaorg
+title: Schema.org subset used by Crystalia
+description: |-
+  The schema.org terms the Crystalia data model builds on, and no others.
+license: CC-BY-SA-3.0
+see_also:
+  - https://schema.org/docs/schemas.html
+
+prefixes:
+  schema: http://schema.org/
+  linkml: https://w3id.org/linkml/
+
+default_prefix: schema
+default_range: string
+
+imports:
+  - linkml:types
+
+slots:
+  softwareVersion:
+    description: The version of a piece of software
+    range: string
+    multivalued: false
+    required: false
+    slot_uri: schema:softwareVersion
+
+  codeRepository:
+    description: The URL of the repository where the source code of a piece of software is kept
+    range: uri
+    multivalued: false
+    required: false
+    slot_uri: schema:codeRepository
+
+  runtimePlatform:
+    description: The runtime a piece of software ran on, such as an interpreter and its version
+    range: string
+    multivalued: false
+    required: false
+    slot_uri: schema:runtimePlatform
+
+  operatingSystem:
+    description: An operating system and its version
+    range: string
+    multivalued: false
+    required: false
+    slot_uri: schema:operatingSystem

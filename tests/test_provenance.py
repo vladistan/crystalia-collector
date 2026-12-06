@@ -18,7 +18,10 @@ from crystalia_collector.work import HarvestIncompleteError, run_pipeline
 
 SNAPSHOT_PATH = Path(__file__).parent / "method_params_snapshot.json"
 CRYS_NS = "https://w3id.org/crystalia/"
-HARVEST_RECORD = URIRef(f"{CRYS_NS}HarvestRecord")
+SURVEY = URIRef(f"{CRYS_NS}Survey")
+CATALOG = URIRef(f"{CRYS_NS}Catalog")
+LOCATOR = URIRef(f"{CRYS_NS}locator")
+AT_LOCATION = URIRef("http://www.w3.org/ns/prov#atLocation")
 _PINNED_TIMESTAMP = 1704067200.0  # 2024-01-01T00:00:00Z
 _PINNED_UUID = uuid.UUID("00000000-0000-0000-0000-000000000000")
 
@@ -98,25 +101,39 @@ def test_harvest_record_carries_run_metadata(tmp_path):
 
     g = Graph()
     g.parse(out, format="turtle")
-    records = list(g.subjects(RDF.type, HARVEST_RECORD))
-    assert len(records) == 1
+    surveys = list(g.subjects(RDF.type, SURVEY))
+    catalogs = list(g.subjects(RDF.type, CATALOG))
+    assert len(surveys) == 1
+    assert len(catalogs) == 1
 
-    record = records[0]
-    props = {str(p).removeprefix(CRYS_NS): str(o) for p, o in g.predicate_objects(record)}
-    assert props["sourceRoot"] == str(tree)
-    assert "startedAt" in props
-    assert "endedAt" in props
-    assert "collectorVersion" in props
+    survey = surveys[0]
+    catalog = catalogs[0]
+    started = list(g.objects(survey, URIRef("http://www.w3.org/ns/prov#startedAtTime")))
+    ended = list(g.objects(survey, URIRef("http://www.w3.org/ns/prov#endedAtTime")))
+    assert len(started) == 1
+    assert len(ended) == 1
+
+    locations = {str(o) for o in g.objects(predicate=AT_LOCATION)}
+    locators = {str(o) for loc in locations for o in g.objects(URIRef(loc), LOCATOR)}
+    assert locators == {f"file://{tree}"}
+
     from importlib.metadata import version as pkg_version
 
-    assert props["collectorVersion"] == pkg_version("crystalia-collector")
-    uses_method = {str(o) for o in g.objects(record, URIRef(f"{CRYS_NS}usesMethod"))}
-    has_root = {str(o) for o in g.objects(record, URIRef(f"{CRYS_NS}hasRoot"))}
+    software_versions = {str(o) for o in g.objects(predicate=URIRef("http://schema.org/softwareVersion"))}
+    assert pkg_version("crystalia-collector") in software_versions
+
+    uses_method = {str(o) for o in g.objects(survey, URIRef(f"{CRYS_NS}usesMethod"))}
+    has_root = {str(o) for o in g.objects(catalog, URIRef(f"{CRYS_NS}hasRoot"))}
     assert len(uses_method) == 2
     assert len(has_root) > 0
-    assert props["operator"] == getpass.getuser()
-    assert props["hostname"] == socket.gethostname()
-    assert json.loads(props["cliOptions"]) == {
+
+    operator_labels = {str(o) for o in g.objects(predicate=URIRef("http://www.w3.org/2000/01/rdf-schema#label"))}
+    assert getpass.getuser() in operator_labels
+    assert socket.gethostname() in operator_labels
+
+    cli_options = {str(o) for o in g.objects(survey, URIRef(f"{CRYS_NS}cliOptions"))}
+    assert len(cli_options) == 1
+    assert json.loads(next(iter(cli_options))) == {
         "command": "run",
         "exclude": [],
         "format": "turtle",

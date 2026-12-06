@@ -1,13 +1,10 @@
 # Vendored package: `crystalia_data_model`
 
-**Source:** `crystalia-data-model` main@`8720b54` (v2.1.1 + 3 commits, untagged)
-(`HarvestRecord` gains optional `operator`, `hostname`, `cliOptions` slots;
-`Registry.type_of`/`ancestors`/`is_a` memoized; `cryd:` prefix resolves under
-w3id.org as of v2.1.1; internal plan/requirement refs scrubbed from docstrings)
+**Source:** `crystalia-data-model` tag `v4.0.0` @ `5f63ef4`
 (`src/crystalia_data_model/`, the LinkML-generated Pydantic data model plus
 the `types/` behaviour package, at `../crystalia-data-model`).
 
-**Tree hash:** `867626ed3c9528d8087bcec01a1d47102f1109a8d9aa85ba48552b062a682907`
+**Tree hash:** `7d1da977475568cfa7f1950fc30b26dccb4f15bd361fb5afd4a944917eb1170d`
 (`tests/test_vendored_dm.py::vendored_tree_hash`, sorted relative paths and
 file bytes fed into one SHA-256 digest, `__pycache__` excluded).
 
@@ -23,7 +20,9 @@ release. The vendored tree depends only on the standard library and
 
 - `__init__.py`, `__about__.py`
 - `datamodel/__init__.py`, `datamodel/linkml_crystalia.py` — generated Pydantic model
-- `schema/linkml_crystalia.yaml` — LinkML schema, single source for `rdf.py` CURIE expansion
+- `schema/linkml_crystalia.yaml`, `schema/crystalia_base.yaml`, `schema/dcterms.yaml`,
+  `schema/schemaorg.yaml`, `schema/prov.yaml` — LinkML schema, single source for
+  `rdf.py` CURIE expansion
 - `types/` — descriptor type hierarchy, canonical content-addressed identity,
   coverage/robustness, format detection, inference, provenance, rollup
 

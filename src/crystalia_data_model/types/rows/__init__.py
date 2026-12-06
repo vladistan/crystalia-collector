@@ -1,4 +1,4 @@
-"""Aggregates every lane's type rows. Frozen after Phase 2: lanes edit their own row module only."""
+"""Aggregates the type rows of every row module."""
 
 from __future__ import annotations
 

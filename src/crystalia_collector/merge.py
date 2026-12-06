@@ -12,20 +12,21 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from crystalia_collector import __version__
 from crystalia_collector.method import method_by_id
 from crystalia_collector.work import (
     ItemIdFactory,
     _build_directory_items,
     _build_file_items,
     _default_item_id,
+    _ensure_directory_chain,
+    _survey_agents,
     combine_descriptors,
     invocation_provenance,
     load_listing_manifest,
 )
 from crystalia_data_model.datamodel.linkml_crystalia import Descriptor
 from crystalia_data_model.types.errors import IncompleteRollup
-from crystalia_data_model.types.provenance import mint_method, record_harvest
+from crystalia_data_model.types.provenance import mint_catalog, mint_method, mint_storage_location, record_survey
 
 
 def load_sidecar(sidecar_path: Path) -> list[tuple[str, str, str]]:
@@ -92,28 +93,42 @@ def merge(
             merged_files[uri] = [all_descriptors[desc_id]]
 
     # Task-file mode never produces directory-level (glimpse-dir) descriptors, so
-    # merge builds file Items only, matching run_pipeline's own shape for the
-    # non-GlimpseDir methods task-file mode is used for.
-    dir_items, dir_item_ids, dir_relpath_descriptors = _build_directory_items({}, id_factory, root)
+    # the chain below builds every ancestor directory as a bare Item (no rollup
+    # descriptor), giving merge the same single-root shape run_pipeline has.
+    merged_dirs: dict[str, list[Descriptor]] = {}
+    _ensure_directory_chain(merged_dirs, merged_files, root)
+    dir_items, dir_item_ids, dir_relpath_descriptors = _build_directory_items(merged_dirs, id_factory, root)
     file_items, relpath_descriptors = _build_file_items(merged_files, dir_item_ids, root, id_factory)
     items = dir_items + file_items
     descriptors = list(all_descriptors.values()) + dir_relpath_descriptors + relpath_descriptors
 
     methods = [mint_method(mid, method_by_id(mid).parameters()) for mid in method_ids]
     roots = [item for item in items if item.isPartOf is None]
-    harvest_record = record_harvest(
+    location = mint_storage_location(root)
+    for root_item in roots:
+        root_item.atLocation = location.id
+    host, agents, associations = _survey_agents(methods)
+    survey = record_survey(
         None,
         None,
-        __version__,
-        root,
-        methods=methods,
-        roots=roots,
+        methods,
+        roots,
+        agents=agents,
+        associations=associations,
+        host=host,
         **invocation_provenance("merge", methods=method_ids, root=root),
     )
+    catalog = mint_catalog(survey, roots, item_count=len(items), descriptor_count=len(descriptors))
 
     tmp_output = output_path.with_name(output_path.name + ".tmp")
     try:
-        combine_descriptors(items, tmp_output, "turtle", descriptors, harvest_record, methods)
+        combine_descriptors(
+            items,
+            tmp_output,
+            "turtle",
+            descriptors,
+            [*methods, survey, catalog, host, location, *agents, *associations],
+        )
     except Exception:
         tmp_output.unlink(missing_ok=True)
         raise

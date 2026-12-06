@@ -2,17 +2,47 @@
 id: https://w3id.org/crystalia
 name: crystalia-datamodel
 title: Crystalia Data Model
-version: 2.0.0
+version: 4.0.0
 description: |-
-  Data model for the Crystalia dataset annotation model.
+  Crystalia is a set of tools for describing and comparing datasets: the
+  [Collector](https://github.com/vladistan/crystalia-collector) surveys data,
+  Viz shows and compares the results, and the Tower coordinates the work.
+  This data model is the format they share. It describes a dataset by its
+  content, so that two copies of the same data can be recognised wherever
+  they are stored and whatever they are called.
 
-  v2: descriptors are content-addressed and intrinsic. Coverage is never
-  stored (computed from the descriptor's type by `crystalia_data_model.types`);
-  `offset` is permitted only on positional descriptors; `total` only on
-  region/stream composites; `length` is always the number of bytes hashed.
-  Descriptor type semantics (hierarchy, grade, robustness, strength) live in
-  the Python type registry, not in the schema. Methods are content-addressed
-  and each harvest run is recorded once as a HarvestRecord.
+  A [Survey](#survey) walks a dataset and writes a [Catalog](#catalog). The
+  catalog lists its root items. Every file and directory under a root is an
+  [Item](#item), linked to its parent with [isPartOf](#slot-item_ispartof)
+  and named by its label, which is its name within that parent.
+
+  Each item carries [Descriptors](#descriptor): facts computed from its
+  content, such as a hash, a size or a format. The descriptor of a directory
+  is built from the names and descriptors of its children, so one descriptor
+  stands for a whole tree. The id of a descriptor is computed from its type,
+  its values and its child descriptors. Equal content therefore gives the
+  same descriptor in every catalog, and two datasets are compared by the
+  descriptors they share.
+
+  Where the data is kept is recorded apart from what the data is. A root
+  item points to a [StorageLocation](#storagelocation), whose
+  [locator](#slot-locator) is the address of that copy. No other item stores
+  an address.
+
+  Provenance follows [W3C PROV](https://www.w3.org/TR/prov-o/). A survey is
+  an [Activity](#activity): a [Collector](#collector) ran it for an operator,
+  a [Person](#person) or a [SoftwareAgent](#softwareagent), on a
+  [Host](#host), following [Methods](#method), and it generated the catalog.
+  Items, descriptors, catalogs and methods are [entities](#entity). The
+  PROV, [Dublin Core](https://www.dublincore.org/specifications/dublin-core/dcmi-terms/)
+  and [schema.org](https://schema.org/) terms the model uses are defined in
+  the imported `prov`, `dcterms` and `schemaorg` schemas.
+
+  The schema gives the shape of the data. The rules for each descriptor
+  type are in the Python type registry, `crystalia_data_model.types`: which
+  fields a type requires, how strong it is as evidence, and how much of an
+  item it covers. The [consumer contract](../consumer-contract/) lists what
+  a tool that reads or writes catalogs must do.
 license: MIT
 see_also:
   - https://vladistan.github.com/crystalia-collector
@@ -27,7 +57,8 @@ prefixes:
   xsd: http://www.w3.org/2001/XMLSchema#
   rdfs: http://www.w3.org/2000/01/rdf-schema#
   dct: http://purl.org/dc/terms/
-  dcmi: http://purl.org/dc/dcmitype/
+  schema: http://schema.org/
+  prov: http://www.w3.org/ns/prov#
   qudt: http://qudt.org/schema/qudt/
   unit: http://qudt.org/vocab/unit/
 
@@ -37,41 +68,68 @@ default_range: string
 
 imports:
   - linkml:types
+  - prov
+  - dcterms
+  - schemaorg
 
 classes:
-  Thing:
-    class_uri: crys:Thing
-    description: "Anything that has an id"
-    slots:
-      - id
-
-  DescribableThing:
-    is_a: Thing
-    class_uri: crys:DescribableThing
-    description: An item that can be described by one or more descriptors. Could be an item(file) or another descriptor
+  DescribableEntity:
+    is_a: Entity
+    class_uri: crys:DescribableEntity
+    description: An entity that descriptors can describe, either an item or another descriptor
     slots:
       - hasDescriptor
 
   Item:
-    is_a: DescribableThing
+    is_a: DescribableEntity
     class_uri: crys:Item
-    description: An individual item for example a file
+    description: An individual item, for example a file or a directory
     slots:
-      - label
       - isPartOf
+      - itemKind
+      - atLocation
+      - alternateOf
+      - wasRevisionOf
+      - wasDerivedFrom
+      - hadPrimarySource
+    slot_usage:
+      isPartOf:
+        range: Item
+        description: The parent item, for example the directory containing a file
+      label:
+        required: true
+        description: >-
+          The name of the item within its parent, never a path. A root item
+          is named after the folder the survey started from
+      atLocation:
+        range: StorageLocation
+        description: >-
+          Where this copy of the data can be found. Set on a root item only;
+          the address of any other item is the root's locator followed by the
+          names along isPartOf
+      alternateOf:
+        range: Item
+        description: >-
+          An item holding the same data in another form, such as a
+          re-compressed or re-packaged copy. An exact copy needs no link: it
+          shares its descriptors
+      wasRevisionOf:
+        range: Item
+        description: The earlier versions this item revises, when records were added, corrected or removed
+      wasDerivedFrom:
+        range: Item
+        description: Items this item was computed from, such as by filtering, cleaning or joining
+      hadPrimarySource:
+        range: Item
+        description: The authoritative original this item's data was taken from
 
   Descriptor:
-    is_a: DescribableThing
+    is_a: DescribableEntity
     class_uri: crys:Descriptor
     description: >-
       A content-addressed descriptor for the whole or part of an item or another
       descriptor. Its id is minted by the canonical encoder from its type, its
       intrinsic fields and its child descriptor ids; coverage is not stored.
-    attributes:
-      - label:
-          slot_uri: rdfs:label
-          required: false
-          description: A human-readable label
     slots:
       - hasType
       - value
@@ -79,69 +137,135 @@ classes:
       - length
       - total
       - assertedCoverage
+      - producedByMethod
+    slot_usage:
+      value:
+        required: true
+        description: The value of the descriptor
 
   Method:
-    is_a: Thing
+    is_a: Plan
     class_uri: crys:Method
     description: >-
       A method used to generate descriptors. Content-addressed: one node per
-      (name, canonical parameter set), reused across harvests.
+      (name, canonical parameter set), reused across surveys.
     slots:
-      - label
-      - comment
       - parameters
+    slot_usage:
+      label:
+        required: true
+        description: The name of the method
+      comment:
+        description: What the method computes
 
-  HarvestRecord:
-    is_a: Thing
-    class_uri: crys:HarvestRecord
+  Survey:
+    is_a: Activity
+    class_uri: crys:Survey
     description: >-
-      One record per harvest run: when it ran, which collector produced it,
-      where it started, which methods it used and which root items it produced.
+      One run of the collector: when and where it ran, which collector and operator ran
+      it, which methods it used and which root items it scanned.
     slots:
-      - startedAt
-      - endedAt
-      - collectorVersion
-      - sourceRoot
       - usesMethod
-      - hasRoot
-      - operator
-      - hostname
+      - usesRoot
       - cliOptions
+      - runtimePlatform
+    slot_usage:
+      label:
+        required: true
+        description: A short name for the survey, by default its root items and start time
+      wasAssociatedWith:
+        description: The collector that ran the survey and the operator who started it
+      qualifiedAssociation:
+        description: One association per method, pairing the collector with the method it followed
+      atLocation:
+        range: Host
+        description: The host the survey ran on
+
+  Catalog:
+    is_a: Collection
+    class_uri: crys:Catalog
+    description: >-
+      What a survey wrote: the root items it scanned and everything reached
+      from them. A merged catalog is derived from the catalogs it combines.
+    slots:
+      - wasGeneratedBy
+      - wasDerivedFrom
+      - hasRoot
+      - itemCount
+      - descriptorCount
+      - identifier
+      - license
+      - conformsTo
+    slot_usage:
+      label:
+        required: true
+        description: A display name for the catalog, by default the labels of its root items
+      identifier:
+        description: External identifiers of the dataset, such as a DOI or an accession number
+      license:
+        description: >-
+          The URI of the licence the dataset is under, for example
+          https://spdx.org/licenses/CC-BY-4.0
+      conformsTo:
+        description: >-
+          The version of the Crystalia data model the catalog was written
+          with, as https://w3id.org/crystalia/schema/<version>
+      wasGeneratedBy:
+        range: Survey
+        description: >-
+          The survey that wrote the catalog. Set on every catalog a survey
+          writes; a merged catalog names its sources with wasDerivedFrom
+      wasDerivedFrom:
+        range: Catalog
+        description: The catalogs a merged catalog combines. Relations between the datasets themselves go on their root items
+
+  Host:
+    is_a: Location
+    class_uri: crys:Host
+    description: >-
+      A machine, named by its hostname: where a survey ran, or where a
+      storage location lives. Content-addressed: one node per hostname.
+    slots:
+      - operatingSystem
+
+  StorageLocation:
+    is_a: Location
+    class_uri: crys:StorageLocation
+    description: >-
+      The absolute address of one copy of a dataset. Content-addressed: one
+      node per locator. The same data at two addresses is two storage
+      locations whose root items share their descriptors.
+    slots:
+      - onHost
+    slot_usage:
+      label:
+        description: A short display name, by default the locator
+      locator:
+        required: true
+
+  Collector:
+    is_a: SoftwareAgent
+    class_uri: crys:Collector
+    description: >-
+      The collector software that ran a survey. Content-addressed: one node
+      per (name, version, build), reused across surveys.
+
+enums:
+  ItemKind:
+    description: The kind of an item
+    permissible_values:
+      file:
+        description: A file
+      directory:
+        description: A directory, including the root of a survey
 
 slots:
-  id:
-    description: >-
-      A unique identifier
-    identifier: true
-    required: true
-    range: uriorcurie
-
-  label:
-    description: A human-readable label for the item, most often the filename
-    range: string
-    required: true
-    slot_uri: rdfs:label
-
-  comment:
-    description: A description of the item
-    range: string
-    required: false
-    slot_uri: rdfs:comment
-
-  isPartOf:
-    description: >-
-      The parent item (e.g. the directory containing a file)
-    multivalued: false
-    required: false
-    range: Item
-    slot_uri: dct:isPartOf
-
   hasDescriptor:
     description: >-
       The descriptors associated with an item, or the child descriptors of a
       composite descriptor
     multivalued: true
-    range: uriorcurie
+    range: Descriptor
     slot_uri: crys:hasDescriptor
 
   hasType:
@@ -150,13 +274,6 @@ slots:
     required: true
     multivalued: false
     slot_uri: crys:hasType
-
-  value:
-    description: The value of the descriptor
-    range: string
-    required: true
-    multivalued: false
-    slot_uri: crys:value
 
   offset:
     description: >-
@@ -213,67 +330,85 @@ slots:
     multivalued: false
     slot_uri: crys:parameters
 
-  startedAt:
-    description: When the harvest started
-    range: datetime
-    required: false
-    multivalued: false
-    slot_uri: crys:startedAt
-
-  endedAt:
-    description: When the harvest ended
-    range: datetime
-    required: false
-    multivalued: false
-    slot_uri: crys:endedAt
-
-  collectorVersion:
-    description: The version of the collector that produced the harvest
-    range: string
-    required: false
-    multivalued: false
-    slot_uri: crys:collectorVersion
-
-  sourceRoot:
-    description: The root the harvest started from (path, URL or bucket prefix)
-    range: string
-    required: false
-    multivalued: false
-    slot_uri: crys:sourceRoot
-
-  operator:
-    description: The user or service account that ran the harvest
-    range: string
-    required: false
-    multivalued: false
-    slot_uri: crys:operator
-
-  hostname:
-    description: The host the harvest ran on
-    range: string
-    required: false
-    multivalued: false
-    slot_uri: crys:hostname
-
   cliOptions:
     description: >-
-      The resolved invocation options the harvest ran with, after defaults
+      The resolved invocation options the survey ran with, after defaults
       (e.g. methods, exclude, workers, format)
     range: string
     required: false
     multivalued: false
     slot_uri: crys:cliOptions
 
+  itemCount:
+    description: >-
+      The number of items in the catalog, files and directories together
+    range: integer
+    minimum_value: 0
+    required: false
+    multivalued: false
+    slot_uri: crys:itemCount
+
+  descriptorCount:
+    description: >-
+      The number of distinct descriptors in the catalog, child descriptors
+      included
+    range: integer
+    minimum_value: 0
+    required: false
+    multivalued: false
+    slot_uri: crys:descriptorCount
+
+  onHost:
+    description: >-
+      The host a storage location lives on. Set for a local or mounted path;
+      left out for an address that names no machine, such as a bucket.
+    range: Host
+    required: false
+    multivalued: false
+    slot_uri: crys:onHost
+
   usesMethod:
-    description: The methods used by the harvest
+    description: The methods used by the survey
     range: Method
     required: false
     multivalued: true
     slot_uri: crys:usesMethod
+    is_a: used
+    related_mappings:
+      - prov:hadPlan
+
+  producedByMethod:
+    description: >-
+      The methods that produced this descriptor. Not part of the descriptor's
+      identity: every method that derives the same content adds itself here.
+    range: Method
+    required: false
+    multivalued: true
+    slot_uri: crys:producedByMethod
+
+  itemKind:
+    description: >-
+      Whether the item is a file or a directory. Optional so older catalogs
+      stay valid; a directory with no rollup descriptor must set it.
+    range: ItemKind
+    required: false
+    multivalued: false
+    slot_uri: crys:itemKind
 
   hasRoot:
-    description: The root items produced by the harvest
+    description: >-
+      The root items of the catalog, one directory item per source root.
+      Every other item is reached from a root through isPartOf.
     range: Item
     required: false
     multivalued: true
     slot_uri: crys:hasRoot
+    is_a: hadMember
+
+  usesRoot:
+    description: The root items the survey scanned, one per source root
+    range: Item
+    required: false
+    multivalued: true
+    slot_uri: crys:usesRoot
+    is_a: used

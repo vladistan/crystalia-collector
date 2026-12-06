@@ -10,7 +10,8 @@ from typer.testing import CliRunner
 
 from crystalia_collector.app import app
 
-CRYS_SOURCE_ROOT = URIRef("https://w3id.org/crystalia/sourceRoot")
+CRYS_AT_LOCATION = URIRef("http://www.w3.org/ns/prov#atLocation")
+CRYS_LOCATOR = URIRef("https://w3id.org/crystalia/locator")
 DUMMY_KEY_ID = "AKIAZZZZZZZZZZZZZZZZ"
 DUMMY_SECRET = "dummySecretAccessKey0123456789ABCDEFGHIJ"
 DUMMY_TOKEN = "dummySessionToken0123456789"
@@ -38,8 +39,9 @@ def test_provenance_source_root_is_the_root_as_given(harvest):
     root, out, _ = harvest
     graph = Graph()
     graph.parse(out, format="turtle")
-    roots = {str(o) for o in graph.objects(predicate=CRYS_SOURCE_ROOT)}
-    assert roots == {str(root)}
+    locations = {str(o) for o in graph.objects(predicate=CRYS_AT_LOCATION)}
+    locators = {str(o) for loc in locations for o in graph.objects(subject=URIRef(loc), predicate=CRYS_LOCATOR)}
+    assert locators == {f"file://{root}"}
 
 
 def test_output_has_no_path_beyond_the_source_root(harvest, tmp_path):

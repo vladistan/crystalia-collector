@@ -119,7 +119,7 @@ def unverified_rules() -> tuple[str, ...]:
     return default_format_registry().unverified_rules()
 
 
-# --------------------------------------------------------------------------- detection (step 5.3)
+# --------------------------------------------------------------------------- detection
 
 _GZIP_MAGIC = b"\x1f\x8b"
 _JPEG_MAGIC = b"\xff\xd8\xff"

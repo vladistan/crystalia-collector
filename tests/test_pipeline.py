@@ -5,6 +5,7 @@ from rdflib.namespace import DCTERMS
 from crystalia_collector.work import RunResult, run_pipeline
 
 CRYS_NS = "https://w3id.org/crystalia/"
+PROV_VALUE = URIRef("http://www.w3.org/ns/prov#value")
 ITEM = URIRef(f"{CRYS_NS}Item")
 DESCRIPTOR = URIRef(f"{CRYS_NS}Descriptor")
 HAS_DESCRIPTOR = URIRef(f"{CRYS_NS}hasDescriptor")
@@ -56,7 +57,7 @@ def test_run_pipeline_deterministic_descriptors(tmp_path):
     )
 
     # Descriptor values are identical across runs
-    value_pred = URIRef(f"{CRYS_NS}value")
+    value_pred = PROV_VALUE
     vals1 = sorted(str(v) for _, _, v in g1.triples((None, value_pred, None)))
     vals2 = sorted(str(v) for _, _, v in g2.triples((None, value_pred, None)))
     assert vals1 == vals2
@@ -137,12 +138,12 @@ def test_run_pipeline_md5_produces_descriptors(tmp_path):
 
     items = list(g.subjects(RDF.type, ITEM))
     descs = list(g.subjects(RDF.type, DESCRIPTOR))
-    assert len(items) == 1
+    assert len(items) == 2  # the file plus its single root directory
     assert len(descs) >= 1
 
     # Every hasDescriptor reference should have a Descriptor with a value
     has_desc = URIRef(f"{CRYS_NS}hasDescriptor")
-    value_pred = URIRef(f"{CRYS_NS}value")
+    value_pred = PROV_VALUE
     for item in items:
         for _, _, desc_id in g.triples((item, has_desc, None)):
             desc_uri = URIRef(
@@ -172,11 +173,12 @@ def test_run_pipeline_glimpse_produces_descriptor_tree(tmp_path):
 
     items = list(g.subjects(RDF.type, ITEM))
     descs = list(g.subjects(RDF.type, DESCRIPTOR))
-    assert len(items) == 1
-    # Glimpse: 1 top + 5 children (filename, size, md5, ctime, mtime) + 1 item-level relpath
-    assert len(descs) == 7
+    assert len(items) == 2  # the file plus its single root directory
+    # Glimpse: 1 top + 5 children (filename, size, md5, ctime, mtime) + 1 item-level
+    # relpath for the file, + 1 item-level relpath for its root directory
+    assert len(descs) == 8
     # The item-level relpath descriptor carries the file's path relative to the scan root
-    value_pred = URIRef(f"{CRYS_NS}value")
+    value_pred = PROV_VALUE
     relpath_values = [
         str(v)
         for s in descs
@@ -184,7 +186,7 @@ def test_run_pipeline_glimpse_produces_descriptor_tree(tmp_path):
         if str(t).endswith("dtype/relpath")
         for v in g.objects(s, value_pred)
     ]
-    assert relpath_values == ["test.txt"]
+    assert sorted(relpath_values) == [".", "test.txt"]
 
 
 @pytest.mark.xfail(
@@ -312,7 +314,7 @@ def test_run_pipeline_exclude_skips_subdir(tmp_path):
     g = Graph()
     g.parse(output, format="turtle")
     items = list(g.subjects(RDF.type, ITEM))
-    assert len(items) == 1
+    assert len(items) == 2  # the file plus its single root directory
 
 
 def test_run_pipeline_exclude_skips_subdir_for_glimpse_dir(tmp_path):
@@ -359,7 +361,7 @@ def test_run_pipeline_relpath_correct_through_symlinked_root(tmp_path):
 
     g = Graph()
     g.parse(output, format="turtle")
-    value_pred = URIRef(f"{CRYS_NS}value")
+    value_pred = PROV_VALUE
     relpath_values = {
         str(v)
         for s in g.subjects(RDF.type, DESCRIPTOR)
@@ -394,6 +396,6 @@ def test_run_pipeline_glimpse_dir_meta_does_not_crash(tmp_path):
         for s in g.subjects(RDF.type, DESCRIPTOR)
         for t in g.objects(s, HAS_TYPE)
         if str(t).endswith("dtype/count")
-        for v in g.objects(s, URIRef(f"{CRYS_NS}value"))
+        for v in g.objects(s, PROV_VALUE)
     ]
     assert count_values

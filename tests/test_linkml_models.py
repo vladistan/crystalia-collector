@@ -3,7 +3,7 @@ from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import RDF
 
 from crystalia_collector.rdf import dict_from_pairs, dict_from_subject, model_from_rdf, rdf_from_model
-from crystalia_data_model.datamodel.linkml_crystalia import Descriptor, HarvestRecord, Item, Method
+from crystalia_data_model.datamodel.linkml_crystalia import Catalog, Descriptor, Item, Method, Survey
 
 
 def _literal_to_tuple(lit: Literal) -> tuple[str, str | None, str | None]:
@@ -520,18 +520,19 @@ def test_dumper_emits_uriref_for_id_reference_slots():
     method = Method(id="cryd:method/m1", label="glimpse")
     root_item = Item(id="crys:root1", label="root", isPartOf=None)
     child_item = Item(id="crys:child-item1", label="child", isPartOf=root_item.id, hasDescriptor=[top.id])
-    harvest = HarvestRecord(id="cryd:harvest/h1", usesMethod=[method.id], hasRoot=[root_item.id])
+    survey = Survey(id="cryd:survey/s1", label="survey s1", usesMethod=[method.id])
+    catalog = Catalog(id="cryd:catalog/h1", label="catalog h1", hasRoot=[root_item.id])
 
     g = rdf_from_model(top) + rdf_from_model(child) + rdf_from_model(method)
-    g += rdf_from_model(root_item) + rdf_from_model(child_item) + rdf_from_model(harvest)
+    g += rdf_from_model(root_item) + rdf_from_model(child_item) + rdf_from_model(survey) + rdf_from_model(catalog)
 
     cryd = "https://w3id.org/crystalia/data/"
     crys = "https://w3id.org/crystalia/"
     checks = [
         (URIRef(f"{cryd}top1"), URIRef(f"{crys}hasDescriptor"), URIRef(f"{cryd}child1")),
         (URIRef(f"{crys}child-item1"), URIRef("http://purl.org/dc/terms/isPartOf"), URIRef(f"{crys}root1")),
-        (URIRef(f"{cryd}harvest/h1"), URIRef(f"{crys}hasRoot"), URIRef(f"{crys}root1")),
-        (URIRef(f"{cryd}harvest/h1"), URIRef(f"{crys}usesMethod"), URIRef(f"{cryd}method/m1")),
+        (URIRef(f"{cryd}catalog/h1"), URIRef(f"{crys}hasRoot"), URIRef(f"{crys}root1")),
+        (URIRef(f"{cryd}survey/s1"), URIRef(f"{crys}usesMethod"), URIRef(f"{cryd}method/m1")),
     ]
     for subj, pred, expected_obj in checks:
         objs = list(g.objects(subj, pred))

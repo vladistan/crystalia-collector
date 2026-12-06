@@ -59,7 +59,7 @@ def mint_bookend(
     """Mint the head/tail region descriptors, the format + file-size fact leaves, and the resulting
     ``bookend-strong`` or ``bookend-weak`` field composite. ``head``/``tail`` are the md5 hex
     digests of the captured blocks (a file <= 16 KB has ``head == tail``: one region IRI, repeated
-    by role — a known, RDF-collapsed deviation the caller's ``resolve=`` contract must honour).
+    by role — RDF collapses the duplicate edge, so the caller must pass ``resolve=``).
     """
     reg = registry or default_registry()
     head_len = min(BLOCK, size)

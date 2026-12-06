@@ -2,11 +2,12 @@ import contextlib
 import getpass
 import json
 import os
+import platform
 import socket
 import tempfile
 import uuid
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -25,10 +26,20 @@ from crystalia_collector.monitoring import init_monitoring, trace_context
 from crystalia_collector.s3_iface import S3Object, compute_s3_checksum, list_files_in_s3_prefix
 from crystalia_collector.source import FileObject, detect_source
 from crystalia_collector.util import human_readable_size, process_file, stream_offsets, write_task_file
-from crystalia_data_model.datamodel.linkml_crystalia import Descriptor, HarvestRecord, Item, Method
+from crystalia_data_model.datamodel.linkml_crystalia import Descriptor, Item, ItemKind, Method
 from crystalia_data_model.types.coverage import mint_md5_chunked
 from crystalia_data_model.types.leaves import mint_md5, mint_md5_region, mint_relpath
-from crystalia_data_model.types.provenance import mint_method, record_harvest
+from crystalia_data_model.types.provenance import (
+    mint_association,
+    mint_catalog,
+    mint_collector,
+    mint_host,
+    mint_method,
+    mint_operator,
+    mint_role,
+    mint_storage_location,
+    record_survey,
+)
 from crystalia_data_model.types.validate import ensure_valid
 
 log = structlog.get_logger()
@@ -459,8 +470,7 @@ def combine_descriptors(
     output_path: Path,
     fmt: str,
     descriptors: list[Descriptor] | None = None,
-    harvest_record: HarvestRecord | None = None,
-    methods: list[Method] | None = None,
+    provenance: Iterable[object] | None = None,
 ) -> None:
     # local imports: defer the heavy RDF stack (rdflib + linkml_runtime) until
     # turtle output is actually requested, keeping CLI startup fast.
@@ -498,15 +508,9 @@ def combine_descriptors(
                         combined.bind(prefix, ns)
                     for triple in g:
                         combined.add(triple)
-        with sentry_sdk.start_span(op="rdf_methods_and_harvest_record", name="rdf_methods_and_harvest_record"):
-            for method in methods or []:
-                g = rdf_from_model(method)
-                for prefix, ns in g.namespaces():
-                    combined.bind(prefix, ns)
-                for triple in g:
-                    combined.add(triple)
-            if harvest_record is not None:
-                g = rdf_from_model(harvest_record)
+        with sentry_sdk.start_span(op="rdf_provenance", name="rdf_provenance"):
+            for node in provenance or []:
+                g = rdf_from_model(node)
                 for prefix, ns in g.namespaces():
                     combined.bind(prefix, ns)
                 for triple in g:
@@ -702,12 +706,23 @@ ItemIdFactory = Callable[[], str]
 
 
 def invocation_provenance(command: str, **options: object) -> dict[str, str]:
-    """`record_harvest` keyword args naming who ran `command`, where, and with which resolved options."""
-    return {
-        "operator": getpass.getuser(),
-        "hostname": socket.gethostname(),
-        "cli_options": json.dumps({"command": command, **options}, sort_keys=True),
-    }
+    """`record_survey`'s `cli_options` string naming `command` and its resolved options."""
+    return {"cli_options": json.dumps({"command": command, **options}, sort_keys=True)}
+
+
+def _survey_agents(methods: list[Method]) -> tuple[object, list[object], list[object]]:
+    """Mint this run's Host, operator/collector agents and per-method Associations.
+
+    Returns (host, agents, associations) for `record_survey`.
+    """
+    host = mint_host(socket.gethostname())
+    operator = mint_operator(getpass.getuser(), host=host)
+    collector = mint_collector(__version__)
+    operator_role = mint_role("operator")
+    collector_role = mint_role("collector")
+    associations = [mint_association(operator, role=operator_role)]
+    associations.extend(mint_association(collector, method, role=collector_role) for method in methods)
+    return host, [operator, collector], associations
 
 
 def _default_item_id() -> str:
@@ -743,9 +758,32 @@ def _build_directory_items(
 
         desc_ids = [d.id for d in merged_dirs[dir_uri]] + [relpath_desc.id]
         items.append(
-            Item(id=item_id, label=basename, hasDescriptor=desc_ids, isPartOf=parent_id),
+            Item(id=item_id, label=basename, hasDescriptor=desc_ids, isPartOf=parent_id, itemKind=ItemKind.directory),
         )
     return items, dir_item_ids, relpath_descriptors
+
+
+def _ensure_directory_chain(merged_dirs: dict[str, list[Descriptor]], uris: Iterable[str], root: str) -> None:
+    """Add every ancestor directory from each uri's parent up through root.
+
+    Without this, a harvest using only file-level methods leaves every file
+    parented to nothing, so each becomes its own root. Mutates merged_dirs in
+    place; a directory already present (e.g. from a glimpse-dir method) keeps
+    its descriptors. Resolves root like `_relative_path` does, since uris come
+    pre-resolved from the Source and a symlinked root (e.g. macOS /tmp) would
+    otherwise never match, walking the chain past the real root.
+    """
+    root_norm = str(Path(root).resolve())
+    for uri in uris:
+        current = str(Path(uri).parent)
+        while True:
+            merged_dirs.setdefault(current, [])
+            if current == root_norm:
+                break
+            parent = str(Path(current).parent)
+            if parent == current:
+                break
+            current = parent
 
 
 def _relative_path(uri: str, root: str, fallback_count: list[int] | None = None) -> str:
@@ -802,6 +840,7 @@ def _build_file_items(
                 label=basename,
                 hasDescriptor=desc_ids,
                 isPartOf=parent_id,
+                itemKind=ItemKind.file,
             ),
         )
     return items, relpath_descriptors
@@ -895,6 +934,7 @@ def run_pipeline(
     # Build directory Items first so file Items can reference them via isPartOf
     with sentry_sdk.start_span(op="build_items", name="build_items"):
         relpath_fallbacks = [0]
+        _ensure_directory_chain(merged_dirs, merged_files, prefix)
         dir_items, dir_item_ids, dir_relpath_descriptors = _build_directory_items(
             merged_dirs,
             id_factory,
@@ -912,20 +952,33 @@ def run_pipeline(
         all_descriptors.extend(dir_relpath_descriptors)
         all_descriptors.extend(relpath_descriptors)
         roots = [item for item in items if item.isPartOf is None]
-        harvest_record = record_harvest(
+        location = mint_storage_location(source_root or prefix)
+        for root_item in roots:
+            root_item.atLocation = location.id
+        host, agents, associations = _survey_agents(methods)
+        survey = record_survey(
             started,
             now(),
-            __version__,
-            source_root or prefix,
-            methods=methods,
-            roots=roots,
+            methods,
+            roots,
+            agents=agents,
+            associations=associations,
+            host=host,
+            runtime_platform=f"Python {platform.python_version()}",
             **invocation_provenance("run", methods=method_ids, workers=workers, format=fmt, exclude=exclude or []),
         )
+        catalog = mint_catalog(survey, roots, item_count=len(items), descriptor_count=len(all_descriptors))
 
     tmp_output = output_path.with_name(output_path.name + ".tmp")
     with sentry_sdk.start_span(op="combine", name=fmt):
         try:
-            combine_descriptors(items, tmp_output, fmt, all_descriptors, harvest_record, methods)
+            combine_descriptors(
+                items,
+                tmp_output,
+                fmt,
+                all_descriptors,
+                [*methods, survey, catalog, host, location, *agents, *associations],
+            )
         except Exception:
             tmp_output.unlink(missing_ok=True)
             raise

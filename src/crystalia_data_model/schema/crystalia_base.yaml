@@ -1,0 +1,61 @@
+---
+id: https://w3id.org/crystalia/base
+name: crystalia-base
+title: Crystalia base
+description: |-
+  The root of the Crystalia class hierarchy: anything that has an id and,
+  optionally, a label.
+  Kept apart so the PROV subset can build on it. Also holds the Crystalia
+  slots that the PROV subset attaches to its classes.
+license: MIT
+
+prefixes:
+  crys: https://w3id.org/crystalia/
+  linkml: https://w3id.org/linkml/
+  rdfs: http://www.w3.org/2000/01/rdf-schema#
+
+default_prefix: crys
+default_range: string
+
+imports:
+  - linkml:types
+
+classes:
+  Thing:
+    class_uri: crys:Thing
+    description: "Anything that has an id, and optionally a label and a comment"
+    slots:
+      - id
+      - label
+      - comment
+
+slots:
+  id:
+    description: >-
+      A unique identifier
+    identifier: true
+    required: true
+    range: uriorcurie
+
+  label:
+    description: A human-readable label
+    range: string
+    required: false
+    slot_uri: rdfs:label
+
+  comment:
+    description: A free-text description
+    range: string
+    required: false
+    slot_uri: rdfs:comment
+
+  locator:
+    description: >-
+      The full address of a place as a URI, with scheme and authority, for
+      example file://host/data/minerals, s3://bucket/prefix/ or
+      https://host/path/. A local path carries its hostname, so the same path
+      on two machines is two locators.
+    range: uri
+    required: false
+    multivalued: false
+    slot_uri: crys:locator
