@@ -766,12 +766,9 @@ def _build_directory_items(
 def _ensure_directory_chain(merged_dirs: dict[str, list[Descriptor]], uris: Iterable[str], root: str) -> None:
     """Add every ancestor directory from each uri's parent up through root.
 
-    Without this, a harvest using only file-level methods leaves every file
-    parented to nothing, so each becomes its own root. Mutates merged_dirs in
-    place; a directory already present (e.g. from a glimpse-dir method) keeps
-    its descriptors. Resolves root like `_relative_path` does, since uris come
-    pre-resolved from the Source and a symlinked root (e.g. macOS /tmp) would
-    otherwise never match, walking the chain past the real root.
+    Without this, file-only methods leave every file parented to nothing, so
+    each becomes its own root. Mutates merged_dirs in place. Resolves root
+    like `_relative_path`, since a symlinked root otherwise never matches.
     """
     root_norm = str(Path(root).resolve())
     for uri in uris:
