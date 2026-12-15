@@ -142,6 +142,35 @@ def test_harvest_record_carries_run_metadata(tmp_path):
     }
 
 
+def test_merge_survey_carries_times_and_runtime_platform(tmp_path):
+    from crystalia_collector.merge import load_sidecar, merge
+    from crystalia_collector.work import write_listing_manifest
+    from tests.test_merge import _write_partition
+
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "a.txt").write_bytes(b"aaa")
+    task_dir = tmp_path / "tasks"
+    write_listing_manifest(task_dir, {str(src): 1})
+    part = _write_partition(tmp_path, "part", {"a.txt": b"aaa"})
+    sidecar = Path(f"{part}.sidecar")
+    sidecar.write_text(f"{src}\ta.txt\t{load_sidecar(sidecar)[0][2]}\n")
+
+    ticks = iter([datetime(2024, 1, 1, tzinfo=UTC), datetime(2024, 1, 1, 0, 0, 5, tzinfo=UTC)])
+    out = tmp_path / "merged.ttl"
+    merge(task_dir / "listing_manifest.json", [part], out, str(src), ["md5"], clock=lambda: next(ticks))
+
+    g = Graph()
+    g.parse(out, format="turtle")
+    survey = next(g.subjects(RDF.type, SURVEY))
+    prov = "http://www.w3.org/ns/prov#"
+    assert [str(o) for o in g.objects(survey, URIRef(f"{prov}startedAtTime"))] == ["2024-01-01T00:00:00+00:00"]
+    assert [str(o) for o in g.objects(survey, URIRef(f"{prov}endedAtTime"))] == ["2024-01-01T00:00:05+00:00"]
+    platforms = [str(o) for o in g.objects(survey, URIRef("http://schema.org/runtimePlatform"))]
+    assert len(platforms) == 1
+    assert platforms[0].startswith("Python ")
+
+
 def test_failed_run_emits_no_harvest_record_anywhere(tmp_path):
     tree = _tree(tmp_path)
     out = tmp_path / "out.ttl"

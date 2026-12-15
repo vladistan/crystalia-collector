@@ -1,15 +1,16 @@
-"""Merge partitioned task-file harvests into one complete, DM-valid output.
+"""Merge `annotate` partitions into one complete, data-model-valid catalog.
 
-Each partition comes from `annotate`: a Turtle file of descriptors plus a
-`(dir, name, child IRI)` sidecar (RDF carries no rollup name/child pairs, DM
-consumer contract deviation 1). `merge` groups sidecar entries by directory,
-checks each directory's entry count against the listing manifest's expected
-count, then builds the same Item graph `run_pipeline` would for a single pass.
+`annotate` writes descriptors plus a `(dir, name, child IRI)` sidecar, since
+RDF holds no rollup name/child pairs. `merge` checks each directory's sidecar
+count against the listing manifest, then builds the Item graph `run_pipeline` builds.
 """
 
 from __future__ import annotations
 
 import os
+import platform
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 from crystalia_collector.method import method_by_id
@@ -64,12 +65,16 @@ def merge(
     root: str,
     method_ids: list[str],
     item_id_factory: ItemIdFactory | None = None,
+    clock: Callable[[], datetime] | None = None,
 ) -> None:
-    """Merge `annotate` partition outputs into one DM-valid catalog with one survey and catalog.
+    """Merge `annotate` partition outputs into one data-model-valid catalog with one survey and catalog.
 
+    The survey spans this merge: start and end come from `clock`.
     Raises `IncompleteRollup` and writes nothing if any directory's sidecar entry
     count falls short of the listing manifest's expected count for it.
     """
+    now = clock or (lambda: datetime.now(UTC))
+    started = now()
     id_factory = item_id_factory or _default_item_id
     expected = load_listing_manifest(listing_manifest_path)
 
@@ -109,13 +114,14 @@ def merge(
         root_item.atLocation = location.id
     host, agents, associations = _survey_agents(methods)
     survey = record_survey(
-        None,
-        None,
+        started,
+        now(),
         methods,
         roots,
         agents=agents,
         associations=associations,
         host=host,
+        runtime_platform=f"Python {platform.python_version()}",
         **invocation_provenance("merge", methods=method_ids, root=root),
     )
     catalog = mint_catalog(survey, roots, item_count=len(items), descriptor_count=len(descriptors))
