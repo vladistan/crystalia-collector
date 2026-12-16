@@ -93,6 +93,15 @@ def test_run_id_fixed_per_emitter_distinct_across_emitters():
     assert len(ids) == 2
 
 
+def test_run_id_env_override(monkeypatch):
+    monkeypatch.setenv("CRYSTALIA_PROGRESS_RUN_ID", "viz-run-42")
+    sink = FakeSink()
+    clock = FakeClock()
+    emitter = ProgressEmitter(sink, clock)
+    emitter.tick("md5", "file", total=10, done=1)
+    assert sink.ticks[0].run_id == "viz-run-42"
+
+
 def test_end_sends_tick_even_when_throttle_would_drop_it():
     sink = FakeSink()
     clock = FakeClock()

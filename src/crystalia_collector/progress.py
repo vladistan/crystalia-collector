@@ -83,7 +83,7 @@ class ProgressEmitter:
         self._clock = clock
         self._count_step = count_step
         self._time_step = time_step
-        self._run_id = uuid.uuid4().hex
+        self._run_id = os.environ.get("CRYSTALIA_PROGRESS_RUN_ID") or uuid.uuid4().hex
         self._pid = os.getpid()
         self._streams: dict[tuple[str, str], tuple[int, float]] = {}
 
