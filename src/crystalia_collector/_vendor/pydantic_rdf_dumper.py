@@ -11,6 +11,7 @@ avoiding infinite recursion on circular references (e.g. evolvesFrom/evolvesTo).
 import logging
 from collections import deque
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Any
 
 from pydantic import BaseModel
@@ -177,7 +178,16 @@ class PydanticRDFDumper(Dumper):
                 # BNode: emit inline (cannot cause cycles)
                 child_node = self._emit_object(value, ctx)
                 ctx.graph.add((subject, predicate, child_node))
-        elif isinstance(value, str) and range_name is not None and range_name.lower() not in self._LITERAL_RANGES:
+        elif isinstance(value, Enum):
+            # Pydantic's `use_enum_values` usually coerces this to plain str first
+            # (see the range-name check below), but handle a bare enum too.
+            ctx.graph.add((subject, predicate, Literal(value.value)))
+        elif (
+            isinstance(value, str)
+            and range_name is not None
+            and range_name.lower() not in self._LITERAL_RANGES
+            and range_name not in ctx.global_meta.get("enums", {})
+        ):
             # An id-reference slot (range is uriorcurie/uri or a non-inlined class):
             # the string is another entity's id, not inline data.
             ctx.graph.add((subject, predicate, URIRef(ctx.expand_curie(value))))

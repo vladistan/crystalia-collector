@@ -35,6 +35,42 @@ def test_run_pipeline_produces_valid_turtle(tmp_path):
     assert result.failed == 0
 
 
+def test_run_pipeline_turtle_has_no_schemeless_iris(tmp_path):
+    """Round-trips output through rdflib: every IRI, including the locator, is absolute."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "file1.txt").write_text("hello world")
+
+    output = tmp_path / "catalog.ttl"
+    run_pipeline(str(data_dir), ["md5-8gb"], output, workers=1, fmt="turtle")
+
+    g = Graph()
+    g.parse(output, format="turtle")
+
+    for term in set(g.subjects()) | set(g.objects()):
+        if isinstance(term, URIRef):
+            assert "://" in str(term), f"schemeless IRI: {term}"
+
+
+def test_run_pipeline_turtle_item_kind_is_a_literal(tmp_path):
+    """Round-trips output through rdflib: itemKind serializes as a literal, not a URIRef."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "file1.txt").write_text("hello world")
+
+    output = tmp_path / "catalog.ttl"
+    run_pipeline(str(data_dir), ["md5-8gb"], output, workers=1, fmt="turtle")
+
+    g = Graph()
+    g.parse(output, format="turtle")
+
+    item_kind_pred = URIRef(f"{CRYS_NS}itemKind")
+    kinds = list(g.objects(None, item_kind_pred))
+    assert len(kinds) == 2  # one root directory Item, one file Item
+    for kind in kinds:
+        assert not isinstance(kind, URIRef), f"itemKind serialized as URIRef: {kind}"
+
+
 def test_run_pipeline_deterministic_descriptors(tmp_path):
     """Descriptor content is deterministic; Item UUIDs differ between runs."""
     data_dir = tmp_path / "data"

@@ -19,21 +19,21 @@ cryd:recorded-item-0002 a crys:Item ;
     dct:isPartOf cryd:recorded-item-0001 ;
     crys:hasDescriptor cryd:29017103508cd2ba3f5c67322c086a06,
         cryd:c0bba6afdd2bf55fd9c5e742a7444739 ;
-    crys:itemKind <file> .
+    crys:itemKind "file" .
 
 cryd:recorded-item-0003 a crys:Item ;
     rdfs:label "big.jpg" ;
     dct:isPartOf cryd:recorded-item-0001 ;
     crys:hasDescriptor cryd:a4d58e8a6957329aaa23b4dba947dba7,
         cryd:b1ae0fe2efcf995f40015eb5b9cd9adb ;
-    crys:itemKind <file> .
+    crys:itemKind "file" .
 
 cryd:recorded-item-0004 a crys:Item ;
     rdfs:label "small.bin" ;
     dct:isPartOf cryd:recorded-item-0001 ;
     crys:hasDescriptor cryd:58f3e7ec148040aab5f13756dafa6d5f,
         cryd:ee0cd71493917a644aa7dc7d35c91b91 ;
-    crys:itemKind <file> .
+    crys:itemKind "file" .
 
 cryd:29017103508cd2ba3f5c67322c086a06 a crys:Descriptor ;
     prov:value "29017103508cd2ba3f5c67322c086a06" ;
@@ -135,9 +135,9 @@ cryd:ee0cd71493917a644aa7dc7d35c91b91 a crys:Descriptor ;
 <https://w3id.org/crystalia/data/location/065928d643cae100c088ec168738bc9c> a crys:Host ;
     rdfs:label "recorded-host" .
 
-<https://w3id.org/crystalia/data/location/8cadb058b60f2df2898ecc1ec16442e4> a crys:StorageLocation ;
-    rdfs:label "/recorded/fixture/formats" ;
-    crys:locator </recorded/fixture/formats> .
+<https://w3id.org/crystalia/data/location/7cfd74d4fd9e39fa4ed6b0aa7d5948f9> a crys:StorageLocation ;
+    rdfs:label "file:///recorded/fixture/formats" ;
+    crys:locator <file:///recorded/fixture/formats> .
 
 <https://w3id.org/crystalia/data/survey/00000000-0000-0000-0000-000000000000> a crys:Survey ;
     rdfs:label "survey of formats at 2024-01-01T00:00:00+00:00" ;
@@ -166,7 +166,7 @@ cryd:ee0cd71493917a644aa7dc7d35c91b91 a crys:Descriptor ;
 
 cryd:recorded-item-0001 a crys:Item ;
     rdfs:label "formats" ;
-    prov:atLocation <https://w3id.org/crystalia/data/location/8cadb058b60f2df2898ecc1ec16442e4> ;
+    prov:atLocation <https://w3id.org/crystalia/data/location/7cfd74d4fd9e39fa4ed6b0aa7d5948f9> ;
     crys:hasDescriptor cryd:ba793556f4686af45eaca6550e137b04 ;
-    crys:itemKind <directory> .
+    crys:itemKind "directory" .
 

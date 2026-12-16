@@ -20,7 +20,7 @@ cryd:recorded-item-0002 a crys:Item ;
     crys:hasDescriptor cryd:24ac5df4a64f9301fa4febae1a9c8e76,
         cryd:4d6ec2fad9dd1ee8fef83eb3eb5c20bd,
         cryd:77957ab7589246b201fa76b1eaf034c8 ;
-    crys:itemKind <file> .
+    crys:itemKind "file" .
 
 cryd:recorded-item-0003 a crys:Item ;
     rdfs:label "b.txt" ;
@@ -28,7 +28,7 @@ cryd:recorded-item-0003 a crys:Item ;
     crys:hasDescriptor cryd:560ea83b392e7f1fe64a600de7d5ba58,
         cryd:57f154a0edc58d1b1560b3ef454566e9,
         cryd:a9a64ce6fa0acb1c593d2f74cf9bd93c ;
-    crys:itemKind <file> .
+    crys:itemKind "file" .
 
 cryd:24ac5df4a64f9301fa4febae1a9c8e76 a crys:Descriptor ;
     prov:value "24ac5df4a64f9301fa4febae1a9c8e76" ;
@@ -118,9 +118,9 @@ cryd:e608988d00bdd6f182926d72f2ae3936 a crys:Descriptor ;
 <https://w3id.org/crystalia/data/location/065928d643cae100c088ec168738bc9c> a crys:Host ;
     rdfs:label "recorded-host" .
 
-<https://w3id.org/crystalia/data/location/c11a047e9be65b094e119ca37afee204> a crys:StorageLocation ;
-    rdfs:label "/recorded/fixture/provenance-tree" ;
-    crys:locator </recorded/fixture/provenance-tree> .
+<https://w3id.org/crystalia/data/location/cdda22e473b98d45980ce6c074a30aeb> a crys:StorageLocation ;
+    rdfs:label "file:///recorded/fixture/provenance-tree" ;
+    crys:locator <file:///recorded/fixture/provenance-tree> .
 
 <https://w3id.org/crystalia/data/survey/00000000-0000-0000-0000-000000000000> a crys:Survey ;
     rdfs:label "survey of data at 2024-01-01T00:00:00+00:00" ;
@@ -164,7 +164,7 @@ robustness=3:LOW""" .
 
 cryd:recorded-item-0001 a crys:Item ;
     rdfs:label "data" ;
-    prov:atLocation <https://w3id.org/crystalia/data/location/c11a047e9be65b094e119ca37afee204> ;
+    prov:atLocation <https://w3id.org/crystalia/data/location/cdda22e473b98d45980ce6c074a30aeb> ;
     crys:hasDescriptor cryd:ba793556f4686af45eaca6550e137b04 ;
-    crys:itemKind <directory> .
+    crys:itemKind "directory" .
 

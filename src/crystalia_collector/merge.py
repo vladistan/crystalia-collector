@@ -20,6 +20,7 @@ from crystalia_collector.work import (
     _build_file_items,
     _default_item_id,
     _ensure_directory_chain,
+    _location_uri,
     _survey_agents,
     combine_descriptors,
     invocation_provenance,
@@ -109,7 +110,7 @@ def merge(
 
     methods = [mint_method(mid, method_by_id(mid).parameters()) for mid in method_ids]
     roots = [item for item in items if item.isPartOf is None]
-    location = mint_storage_location(root)
+    location = mint_storage_location(_location_uri(root))
     for root_item in roots:
         root_item.atLocation = location.id
     host, agents, associations = _survey_agents(methods)

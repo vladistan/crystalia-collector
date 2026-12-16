@@ -168,6 +168,23 @@ This file is **no longer byte-identical to its vendored source commit** --
 apply this patch again after any re-vendor from upstream, until it is
 upstreamed (see TODO below).
 
+## Local patch: `pydantic_rdf_dumper.py` enum range in `_emit_value` (2026-12-16)
+
+A `(str, Enum)` field such as `ItemKind` has a non-literal range
+(`"ItemKind"`, not in `_LITERAL_RANGES`), so its value fell into the
+id-reference branch and serialized as a `URIRef` instead of a literal —
+rdflib mis-resolved it against the file:// base, and pyoxigraph rejected the
+whole graph. Generated models set `use_enum_values = True`, so by the time
+`_emit_value` sees the value it is already a plain `str`, not an `Enum`
+instance — an `isinstance(value, Enum)` check alone never fires. Added a
+check against `ctx.global_meta["enums"]` (the schema's registered enum
+names) alongside `_LITERAL_RANGES`, and a bare-enum `isinstance` branch for
+callers that bypass `use_enum_values`.
+
+This file is **no longer byte-identical to its vendored source commit** —
+apply this patch again after any re-vendor from upstream, until it is
+upstreamed (see TODO below).
+
 ## TODO — remove this vendoring
 
 - [ ] Upstream `PydanticRDFDumper` / `PydanticRDFLoader` into public

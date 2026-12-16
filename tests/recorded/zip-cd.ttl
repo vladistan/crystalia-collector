@@ -19,7 +19,7 @@ cryd:recorded-item-0002 a crys:Item ;
     dct:isPartOf cryd:recorded-item-0001 ;
     crys:hasDescriptor cryd:b8d7b8ce42c7740527086b4d2541efcf,
         cryd:c0bba6afdd2bf55fd9c5e742a7444739 ;
-    crys:itemKind <file> .
+    crys:itemKind "file" .
 
 <https://w3id.org/crystalia/data/association/906d442203093fd79e6a4339e063e682> a prov:Association ;
     rdfs:label "crystalia-collector as collector following zip-cd" ;
@@ -48,9 +48,9 @@ cryd:c0bba6afdd2bf55fd9c5e742a7444739 a crys:Descriptor ;
 <https://w3id.org/crystalia/data/location/065928d643cae100c088ec168738bc9c> a crys:Host ;
     rdfs:label "recorded-host" .
 
-<https://w3id.org/crystalia/data/location/8cadb058b60f2df2898ecc1ec16442e4> a crys:StorageLocation ;
-    rdfs:label "/recorded/fixture/formats" ;
-    crys:locator </recorded/fixture/formats> .
+<https://w3id.org/crystalia/data/location/7cfd74d4fd9e39fa4ed6b0aa7d5948f9> a crys:StorageLocation ;
+    rdfs:label "file:///recorded/fixture/formats" ;
+    crys:locator <file:///recorded/fixture/formats> .
 
 <https://w3id.org/crystalia/data/survey/00000000-0000-0000-0000-000000000000> a crys:Survey ;
     rdfs:label "survey of formats at 2024-01-01T00:00:00+00:00" ;
@@ -79,7 +79,7 @@ cryd:c0bba6afdd2bf55fd9c5e742a7444739 a crys:Descriptor ;
 
 cryd:recorded-item-0001 a crys:Item ;
     rdfs:label "formats" ;
-    prov:atLocation <https://w3id.org/crystalia/data/location/8cadb058b60f2df2898ecc1ec16442e4> ;
+    prov:atLocation <https://w3id.org/crystalia/data/location/7cfd74d4fd9e39fa4ed6b0aa7d5948f9> ;
     crys:hasDescriptor cryd:ba793556f4686af45eaca6550e137b04 ;
-    crys:itemKind <directory> .
+    crys:itemKind "directory" .
 

@@ -746,6 +746,13 @@ def _default_item_id() -> str:
     return f"cryd:{uuid.uuid4()}"
 
 
+def _location_uri(root: str) -> str:
+    """Return `root` as an absolute URI, resolving a schemeless local path to file://."""
+    if "://" in root:
+        return root
+    return Path(root).resolve().as_uri()
+
+
 def _build_directory_items(
     merged_dirs: dict[str, list[Descriptor]],
     item_id_factory: ItemIdFactory,
@@ -966,7 +973,7 @@ def run_pipeline(
         all_descriptors.extend(dir_relpath_descriptors)
         all_descriptors.extend(relpath_descriptors)
         roots = [item for item in items if item.isPartOf is None]
-        location = mint_storage_location(source_root or prefix)
+        location = mint_storage_location(_location_uri(source_root or prefix))
         for root_item in roots:
             root_item.atLocation = location.id
         host, agents, associations = _survey_agents(methods)
