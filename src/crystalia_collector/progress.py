@@ -29,6 +29,17 @@ class ProgressTick:
     end: bool = False
 
 
+@dataclass(frozen=True)
+class WorkTick:
+    """A progress count from a scan loop, before the emitter adds run_id and pid."""
+
+    method_id: str
+    item_kind: str
+    total: int
+    done: int
+    end: bool = False
+
+
 class Sink(Protocol):
     def send(self, tick: ProgressTick) -> None: ...
 

@@ -1,8 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+
 import pytest
 from rdflib import RDF, Graph, URIRef
 from rdflib.namespace import DCTERMS
 
-from crystalia_collector.work import RunResult, run_pipeline
+from crystalia_collector.work import HarvestIncompleteError, RunResult, run_pipeline
 
 CRYS_NS = "https://w3id.org/crystalia/"
 PROV_VALUE = URIRef("http://www.w3.org/ns/prov#value")
@@ -105,24 +108,72 @@ def test_run_pipeline_empty_directory(tmp_path):
     assert output.exists()
 
 
-def test_run_pipeline_progress_callback(tmp_path):
+@pytest.fixture
+def two_file_tree(tmp_path):
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     (data_dir / "a.txt").write_text("alpha")
     (data_dir / "b.txt").write_text("beta")
+    return data_dir
 
-    counts = []
-    output = tmp_path / "catalog.ttl"
-    run_pipeline(
-        str(data_dir),
-        ["md5-8gb"],
-        output,
-        workers=1,
-        fmt="turtle",
-        progress_callback=counts.append,
-    )
 
-    assert sum(counts) >= 2
+@pytest.fixture
+def collect_ticks(tmp_path, two_file_tree):
+    def collect(method_id):
+        ticks = []
+        run_pipeline(
+            str(two_file_tree),
+            [method_id],
+            tmp_path / "catalog.ttl",
+            workers=1,
+            fmt="turtle",
+            progress_callback=ticks.append,
+        )
+        return ticks
+
+    return collect
+
+
+def test_run_pipeline_md5_ticks_count_files(collect_ticks):
+    ticks = collect_ticks("md5")
+
+    assert {t.item_kind for t in ticks} == {"file"}
+    assert {t.total for t in ticks} == {2}
+    assert ticks[-2].done == 2
+
+
+def test_run_pipeline_md5_8gb_ticks_count_chunks(collect_ticks):
+    ticks = collect_ticks("md5-8gb")
+
+    assert {t.item_kind for t in ticks} == {"chunk"}
+    assert ticks[-1].done == ticks[-1].total >= 2
+
+
+def test_run_pipeline_md5_stream_ends_once_after_last_progress_tick(collect_ticks):
+    ticks = collect_ticks("md5")
+
+    assert [t.end for t in ticks].count(True) == 1
+    assert ticks[-1].end
+
+
+def test_run_pipeline_failed_task_file_still_reaches_total(tmp_path, two_file_tree):
+    ticks = []
+    with (
+        patch("crystalia_collector.work.ProcessPoolExecutor", ThreadPoolExecutor),
+        patch("crystalia_collector.work._process_task_file_traced", side_effect=RuntimeError("boom")),
+        pytest.raises(HarvestIncompleteError),
+    ):
+        run_pipeline(
+            str(two_file_tree),
+            ["md5"],
+            tmp_path / "catalog.ttl",
+            workers=1,
+            fmt="turtle",
+            progress_callback=ticks.append,
+        )
+
+    assert ticks[-2].done == ticks[-2].total == 2
+    assert ticks[-1].end
 
 
 def test_run_pipeline_md5_produces_descriptors(tmp_path):

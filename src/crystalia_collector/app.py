@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 from enum import IntEnum
 from pathlib import Path
 from typing import Annotated
@@ -10,6 +11,7 @@ import typer
 
 from crystalia_collector.config import get_settings
 from crystalia_collector.monitoring import cli_transaction, configure_logging, init_monitoring, mark_active_span_failed
+from crystalia_collector.progress import ProgressEmitter, WorkTick, resolve_sink
 from crystalia_collector.source import detect_source
 from crystalia_collector.util import human_readable_size
 from crystalia_collector.work import (
@@ -170,6 +172,13 @@ def run(
         list[str] | None,
         typer.Option("--exclude", help="Path(s) under source to skip entirely (repeatable)"),
     ] = None,
+    progress_socket: Annotated[
+        str | None,
+        typer.Option(
+            "--progress-socket",
+            help="Unix datagram socket for progress ticks; else $CRYSTALIA_PROGRESS_SOCKET",
+        ),
+    ] = None,
 ) -> None:
     """Run the full pipeline: list, process, and combine files into a catalog."""
     if source.startswith("s3://"):
@@ -201,8 +210,15 @@ def run(
             ) as progress:
                 task_id = progress.add_task("Processing...", total=None)
 
-                def update_progress(count: int) -> None:
-                    progress.update(task_id, advance=count)
+                emitter = ProgressEmitter(resolve_sink(progress_socket), time.monotonic)
+                last_done: dict[tuple[str, str], int] = {}
+
+                def update_progress(tick: WorkTick) -> None:
+                    key = (tick.method_id, tick.item_kind)
+                    progress.update(task_id, advance=tick.done - last_done.get(key, 0))
+                    last_done[key] = tick.done
+                    send = emitter.end if tick.end else emitter.tick
+                    send(tick.method_id, tick.item_kind, tick.total, tick.done)
 
                 result = run_pipeline(
                     source,

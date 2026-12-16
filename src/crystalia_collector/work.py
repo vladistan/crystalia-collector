@@ -23,6 +23,7 @@ from crystalia_collector.method.generic import GenericMethod
 from crystalia_collector.method.glimpse import GlimpseBase
 from crystalia_collector.method.glimpse_dir import GlimpseDirBase
 from crystalia_collector.monitoring import init_monitoring, trace_context
+from crystalia_collector.progress import WorkTick
 from crystalia_collector.s3_iface import S3Object, compute_s3_checksum, list_files_in_s3_prefix
 from crystalia_collector.source import FileObject, detect_source
 from crystalia_collector.util import human_readable_size, process_file, stream_offsets, write_task_file
@@ -532,25 +533,37 @@ def combine_descriptors(
     log.info("combine_complete", num_items=len(sorted_items), output=str(output_path))
 
 
+def _count_task_lines(task_files: list[Path]) -> dict[Path, int]:
+    counts: dict[Path, int] = {}
+    for tf in task_files:
+        with tf.open() as f:
+            counts[tf] = sum(1 for line in f if line.strip())
+    return counts
+
+
 def _run_md5_pipeline(
     prefix: str,
     method_id: str,
     workers: int,
-    progress_callback: Callable[[int], None] | None,
+    progress_callback: Callable[[WorkTick], None] | None,
     exclude: list[str] | None = None,
 ) -> tuple[dict[str, Descriptor], list[Descriptor], list[str], int, int, list[str]]:
     method = method_by_id(method_id)
+    item_kind = "chunk" if method.needs_offsets else "file"
     with tempfile.TemporaryDirectory() as temp_dir:
         task_dir_path = Path(temp_dir)
         num_files, _total_size = list_dir(prefix, method_id, task_dir_path, exclude)
 
         task_files = sorted(task_dir_path.glob("task_*"))
         log.info("tasks_generated", num_tasks=len(task_files), num_files=num_files)
+        lines_per_task = _count_task_lines(task_files)
+        total = sum(lines_per_task.values())
 
         all_results: list[tuple[str, Descriptor]] = []
         succeeded = 0
         failed = 0
         failed_lines: list[str] = []
+        done = 0
 
         if task_files:
             with ProcessPoolExecutor(max_workers=workers) as executor:
@@ -564,21 +577,25 @@ def _run_md5_pipeline(
                     spans[future] = span
                 for future in as_completed(futures):
                     span = spans[future]
+                    tf_path = futures[future]
                     try:
                         results = future.result()
                         all_results.extend(results)
                         succeeded += len(results)
-                        if progress_callback:
-                            progress_callback(len(results))
                     except Exception as exc:
                         span.set_status("internal_error")
                         failed += 1
-                        tf_path = futures[future]
                         with contextlib.suppress(OSError):
                             failed_lines.extend(line.rstrip("\n") for line in tf_path.read_text().splitlines())
                         log.error("task_failed", task_file=str(tf_path), error=str(exc))
                     finally:
                         span.finish()
+                    done += lines_per_task[tf_path]
+                    if progress_callback:
+                        progress_callback(WorkTick(method_id, item_kind, total, done))
+
+        if progress_callback:
+            progress_callback(WorkTick(method_id, item_kind, total, done, end=True))
 
         by_uri: dict[str, list[Descriptor]] = defaultdict(list)
         for uri, descriptor in all_results:
@@ -850,7 +867,7 @@ def run_pipeline(
     workers: int,
     fmt: str,
     verbose: bool = False,
-    progress_callback: Callable[[int], None] | None = None,
+    progress_callback: Callable[[WorkTick], None] | None = None,
     item_id_factory: ItemIdFactory | None = None,
     partials_dir: Path | None = None,
     clock: Callable[[], datetime] | None = None,

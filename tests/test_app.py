@@ -1,5 +1,10 @@
+import json
+import socket
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from typer.testing import CliRunner
 
 from crystalia_collector.app import app
@@ -77,3 +82,72 @@ def test_run_summary_output(tmp_path):
 def test_run_in_help():
     result = runner.invoke(app, ["--help"])
     assert "run" in result.output
+
+
+@pytest.fixture
+def progress_listener():
+    """A bound datagram socket; yields (path, drain) where drain returns decoded ticks."""
+    with tempfile.TemporaryDirectory(dir="/tmp") as d:
+        path = str(Path(d) / "p.sock")
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        sock.bind(path)
+        sock.setblocking(False)
+
+        def drain():
+            ticks = []
+            while True:
+                try:
+                    ticks.append(json.loads(sock.recv(65536)))
+                except BlockingIOError:
+                    return ticks
+
+        yield path, drain
+        sock.close()
+
+
+@pytest.fixture
+def sample_tree(tmp_path):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "a.txt").write_text("alpha")
+    return data_dir
+
+
+def test_run_progress_socket_option_delivers_ticks(tmp_path, sample_tree, progress_listener):
+    path, drain = progress_listener
+    args = ["run", str(sample_tree), "--method", "md5", "-o", str(tmp_path / "c.ttl")]
+    result = runner.invoke(app, [*args, "--progress-socket", path])
+
+    ticks = drain()
+    assert result.exit_code == 0
+    assert {t["item_kind"] for t in ticks} == {"file"}
+    assert ticks[-1]["end"] is True
+
+
+def test_run_progress_socket_env_used_without_option(tmp_path, sample_tree, progress_listener, monkeypatch):
+    path, drain = progress_listener
+    monkeypatch.setenv("CRYSTALIA_PROGRESS_SOCKET", path)
+    args = ["run", str(sample_tree), "--method", "md5", "-o", str(tmp_path / "c.ttl")]
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == 0
+    assert drain()[-1]["end"] is True
+
+
+def test_run_progress_socket_without_listener_still_writes_catalog(tmp_path, sample_tree):
+    output = tmp_path / "c.ttl"
+    args = ["run", str(sample_tree), "--method", "md5", "-o", str(output)]
+    result = runner.invoke(app, [*args, "--progress-socket", "/nonexistent/sock"])
+
+    assert result.exit_code == 0
+    assert output.exists()
+
+
+def test_run_without_socket_writes_json_tick_lines_to_stdout(tmp_path, sample_tree, monkeypatch):
+    monkeypatch.delenv("CRYSTALIA_PROGRESS_SOCKET", raising=False)
+    args = ["run", str(sample_tree), "--method", "md5", "-o", str(tmp_path / "c.ttl")]
+    result = runner.invoke(app, args)
+
+    ticks = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{"run_id"')]
+    assert result.exit_code == 0
+    assert ticks[-1]["end"] is True
