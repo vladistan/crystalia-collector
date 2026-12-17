@@ -44,8 +44,6 @@ def test_list_files_captures_utc_timestamps(tmp_path):
 
     assert files[0].mtime is not None
     assert files[0].mtime.tzinfo is UTC
-    assert files[0].ctime is not None
-    assert files[0].ctime.tzinfo is UTC
 
 
 def test_list_files_etag_is_none(tmp_path):

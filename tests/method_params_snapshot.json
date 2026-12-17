@@ -6,7 +6,7 @@
     "block_size": "0"
   },
   "glimpse": {
-    "fields": "filename,size,md5,ctime,mtime",
+    "fields": "filename,size,md5,mtime",
     "robustness": "LOW"
   },
   "glimpse-content": {

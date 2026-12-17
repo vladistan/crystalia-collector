@@ -1,6 +1,6 @@
 """Rows for fact leaves, ``md5``, ``md5-region``, content glimpses and legacy ``glimpse*`` / ``glimpse-dir*``.
 
-Legacy role orders mirror the collector's v1 composites (filename, size, md5-head, ctime, mtime ...)
+Legacy role orders mirror the collector's v1 composites (filename, size, md5-head, mtime ...)
 so that the v2 encoding keeps the same field semantics under the new, unambiguous byte layout.
 Robustness values are defaults pending spec check.
 """
@@ -27,7 +27,6 @@ _FACTS: tuple[TypeEntry, ...] = (
     fact_leaf("count", Grade.COMPARISON, doc=f"number of entries in a directory; {_PENDING}"),
     fact_leaf("format", Grade.COMPARISON, doc=f"detected format id; {_PENDING}"),
     fact_leaf("mtime", Grade.AUTHORITY, doc=f"modification time (ISO 8601); authority/recency only; {_PENDING}"),
-    fact_leaf("ctime", Grade.AUTHORITY, doc=f"change time (ISO 8601), empty on S3; authority/recency only; {_PENDING}"),
 )
 
 _HASHES: tuple[TypeEntry, ...] = (
@@ -51,10 +50,10 @@ _GLIMPSES: tuple[TypeEntry, ...] = (
     ),
     field_composite(
         "glimpse",
-        (("filename", "filename"), ("file-size", "file-size"), _HEAD, ("ctime", "ctime"), ("mtime", "mtime")),
+        (("filename", "filename"), ("file-size", "file-size"), _HEAD, ("mtime", "mtime")),
         Grade.AUTHORITY,
         Robustness.LOW,
-        doc=f"legacy v1 glimpse (authority-grade: carries name and times); {_PENDING}",
+        doc=f"legacy v1 glimpse (authority-grade: carries name and mtime); {_PENDING}",
     ),
     field_composite(
         "glimpse-slim",

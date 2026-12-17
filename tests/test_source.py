@@ -22,19 +22,9 @@ def test_file_object_required_fields_stored():
     assert f.mtime == _NOW
 
 
-def test_file_object_ctime_defaults_to_none():
-    f = FileObject(uri="/abs/path/file.txt", basename="file.txt", size=1024, mtime=_NOW)
-    assert f.ctime is None
-
-
 def test_file_object_etag_defaults_to_none():
     f = FileObject(uri="/abs/path/file.txt", basename="file.txt", size=1024, mtime=_NOW)
     assert f.etag is None
-
-
-def test_file_object_ctime_can_be_provided():
-    f = FileObject(uri="/abs/path/file.txt", basename="file.txt", size=1024, mtime=_NOW, ctime=_NOW)
-    assert f.ctime == _NOW
 
 
 def test_file_object_etag_can_be_provided():
@@ -51,20 +41,17 @@ def test_file_object_etag_can_be_provided():
 def test_file_object_s3_uri_with_no_optional_fields():
     f = FileObject(uri="s3://bucket/prefix/file.txt", basename="file.txt", size=2048, mtime=_NOW)
     assert f.uri.startswith("s3://")
-    assert f.ctime is None
     assert f.etag is None
 
 
-def test_file_object_s3_uri_with_both_optional_fields():
+def test_file_object_s3_uri_with_etag():
     f = FileObject(
         uri="s3://bucket/prefix/file.txt",
         basename="file.txt",
         size=2048,
         mtime=_NOW,
-        ctime=_NOW,
         etag="abc123",
     )
-    assert f.ctime == _NOW
     assert f.etag == "abc123"
 
 

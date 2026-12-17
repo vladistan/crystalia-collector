@@ -6,7 +6,6 @@ from crystalia_collector.method.glimpse import GlimpseBase
 from crystalia_collector.source import FileObject, Source
 from crystalia_data_model.datamodel.linkml_crystalia import Descriptor
 from crystalia_data_model.types.leaves import (
-    mint_ctime,
     mint_file_size,
     mint_filename,
     mint_glimpse,
@@ -23,7 +22,6 @@ _FIELD_TO_ROLE: dict[str, str] = {
     "filename": "filename",
     "size": "file_size",
     "md5": "head",
-    "ctime": "ctime",
     "mtime": "mtime",
 }
 
@@ -61,8 +59,6 @@ def build_file_descriptor(
     md5_length = min(block_size, file_size)
 
     mtime_str = file_obj.mtime.isoformat()
-    # ctime is filesystem-only; absent on S3 objects
-    ctime_str = file_obj.ctime.isoformat() if file_obj.ctime is not None else ""
 
     children: list[Descriptor] = []
     role_kwargs: dict[str, Descriptor] = {}
@@ -73,8 +69,6 @@ def build_file_descriptor(
             leaf = mint_file_size(file_obj.size)
         elif field == "md5":
             leaf = mint_md5_region(0, md5_length, md5_hex)
-        elif field == "ctime":
-            leaf = mint_ctime(ctime_str)
         elif field == "mtime":
             leaf = mint_mtime(mtime_str)
         else:

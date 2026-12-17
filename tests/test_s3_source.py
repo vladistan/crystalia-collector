@@ -49,7 +49,6 @@ def test_list_files_yields_file_objects(mock_boto3):
     assert files[0].size == 100
     assert files[0].mtime == _NOW
     assert files[0].etag == "etag1"
-    assert files[0].ctime is None
 
 
 @patch("crystalia_collector.source.s3.boto3")

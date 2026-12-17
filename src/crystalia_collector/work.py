@@ -898,7 +898,17 @@ def run_pipeline(
     total_failed_lines: list[str] = []
     methods: list[Method] = [mint_method(mid, method_by_id(mid).parameters()) for mid in method_ids]
 
-    for method_id in method_ids:
+    # A glimpse-dir pass already stats and mints its paired file method's descriptors
+    # (scan_with_dirs). When that paired id also appears standalone in method_ids,
+    # reuse those descriptors instead of re-stat'ing the same files a second time.
+    glimpse_file_cache: dict[str, dict[str, list[Descriptor]]] = {}
+
+    # Process glimpse-dir methods before their paired standalone file methods,
+    # regardless of the order the caller listed them in, so the cache above is
+    # always populated by the time a paired file method is reached.
+    scan_order = sorted(method_ids, key=lambda mid: not isinstance(method_by_id(mid), GlimpseDirBase))
+
+    for method_id in scan_order:
         with sentry_sdk.start_span(op="method", name=method_id) as method_span:
             method_span.set_tag("method", method_id)
             method = method_by_id(method_id)
@@ -911,11 +921,16 @@ def run_pipeline(
                     merged_dirs[uri].extend(descs)
                 all_descriptors.extend(extras)
                 total_succeeded += len(file_descs)
+                glimpse_file_cache[method.paired_file_method_id] = file_descs
             elif isinstance(method, GlimpseBase):
-                by_uri, extras = _collect_glimpse(prefix, method, exclude)
+                cached = glimpse_file_cache.get(method_id)
+                if cached is not None:
+                    by_uri = cached
+                else:
+                    by_uri, extras = _collect_glimpse(prefix, method, exclude)
+                    all_descriptors.extend(extras)
                 for uri, descs in by_uri.items():
                     merged_files[uri].extend(descs)
-                all_descriptors.extend(extras)
                 total_succeeded += len(by_uri)
             elif isinstance(method, BookendDirBase):
                 file_descs, dir_descs, extras = _collect_bookend_dir(prefix, method, exclude)

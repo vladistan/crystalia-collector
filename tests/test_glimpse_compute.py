@@ -39,7 +39,6 @@ def test_glimpse_top_iri_equals_dm_mint(tmp_path):
         filename=by_type["crys:dtype/filename"],
         file_size=by_type["crys:dtype/file-size"],
         head=by_type["crys:dtype/md5-region"],
-        ctime=by_type["crys:dtype/ctime"],
         mtime=by_type["crys:dtype/mtime"],
     )
     assert top.id == expected.id
@@ -117,18 +116,17 @@ def test_glimpse_meta_top_iri_equals_dm_mint(tmp_path):
 
 def test_glimpse_variants_reject_wrong_role_head_with_resolve():
     """Every glimpse* variant's head role must resolve to md5-region, not md5."""
-    from crystalia_data_model.types.leaves import mint_ctime, mint_file_size, mint_filename, mint_md5, mint_mtime
+    from crystalia_data_model.types.leaves import mint_file_size, mint_filename, mint_md5, mint_mtime
 
     filename = mint_filename("bad.txt")
     file_size = mint_file_size(10)
-    ctime = mint_ctime("2024-01-01T00:00:00")
     mtime = mint_mtime("2024-01-01T00:00:00")
     wrong_head = mint_md5("deadbeef", length=10)
 
     for top, all_children in (
         (
-            mint_glimpse(filename=filename, file_size=file_size, head=wrong_head, ctime=ctime, mtime=mtime),
-            [filename, file_size, ctime, mtime, wrong_head],
+            mint_glimpse(filename=filename, file_size=file_size, head=wrong_head, mtime=mtime),
+            [filename, file_size, mtime, wrong_head],
         ),
         (
             mint_glimpse_slim(filename=filename, file_size=file_size, mtime=mtime, head=wrong_head),
@@ -264,7 +262,7 @@ def test_child_count_matches_variant_fields(tmp_path):
     file_obj = list(source.list_files(str(tmp_path)))[0]
 
     for method, expected_count in [
-        (Glimpse(), 5),  # filename, size, md5, ctime, mtime
+        (Glimpse(), 4),  # filename, size, md5, mtime
         (GlimpseSlim(), 4),  # filename, size, mtime, md5
         (GlimpseLight(), 3),  # size, md5, mtime
         (GlimpseMeta(), 3),  # filename, size, mtime
@@ -351,30 +349,6 @@ def test_glimpse_meta_s3_no_checksum_call(mock_boto3):
     mock_client.get_object.assert_not_called()
 
 
-@patch("crystalia_collector.source.s3.boto3")
-def test_glimpse_s3_ctime_absent_uses_empty_string(mock_boto3):
-    mock_client = MagicMock()
-    mock_boto3.client.return_value = mock_client
-    mock_body = MagicMock()
-    mock_body.iter_chunks.return_value = [b"data"]
-    mock_client.get_object.return_value = {"Body": mock_body}
-
-    from crystalia_collector.source.s3 import S3Source
-
-    file_obj = FileObject(
-        uri="s3://bucket/data/file.txt",
-        basename="file.txt",
-        size=100,
-        mtime=_NOW,
-        ctime=None,
-    )
-
-    _, children = build_file_descriptor(file_obj, Glimpse(), S3Source())
-
-    ctime_child = next(c for c in children if c.hasType == "crys:dtype/ctime")
-    assert ctime_child.value == ""
-
-
 # --- glimpse-content (Phase 6, Step 6.2): comparison-grade, mtime-free ---
 
 
@@ -395,7 +369,7 @@ def test_glimpse_content_top_iri_equals_dm_mint(tmp_path):
     assert top.value == expected.value
 
 
-def test_glimpse_content_has_no_filename_ctime_mtime_children(tmp_path):
+def test_glimpse_content_has_no_filename_mtime_children(tmp_path):
     (tmp_path / "file.txt").write_bytes(b"hello")
     source = LocalSource()
     file_obj = list(source.list_files(str(tmp_path)))[0]
@@ -406,7 +380,7 @@ def test_glimpse_content_has_no_filename_ctime_mtime_children(tmp_path):
     assert types == {"crys:dtype/file-size", "crys:dtype/md5-region"}
 
 
-def test_glimpse_content_iri_unchanged_by_mtime_ctime_or_rename(tmp_path):
+def test_glimpse_content_iri_unchanged_by_mtime_or_rename(tmp_path):
     source = LocalSource()
 
     (tmp_path / "a.txt").write_bytes(b"same bytes")
@@ -414,8 +388,8 @@ def test_glimpse_content_iri_unchanged_by_mtime_ctime_or_rename(tmp_path):
     file_a, file_b = source.list_files(str(tmp_path))
 
     top_a, _ = build_file_descriptor(file_a, GlimpseContent(), source)
-    # Different name, and a different mtime/ctime, same content
-    renamed = FileObject(uri=file_b.uri, basename="b.txt", size=file_b.size, mtime=_NOW, ctime=_NOW)
+    # Different name, and a different mtime, same content
+    renamed = FileObject(uri=file_b.uri, basename="b.txt", size=file_b.size, mtime=_NOW)
     top_b, _ = build_file_descriptor(renamed, GlimpseContent(), source)
 
     assert top_a.id == top_b.id

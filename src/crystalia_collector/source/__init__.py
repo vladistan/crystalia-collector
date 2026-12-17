@@ -16,7 +16,6 @@ class FileObject(BaseModel):
     basename: str
     size: int
     mtime: datetime
-    ctime: datetime | None = None
     etag: str | None = None
 
 

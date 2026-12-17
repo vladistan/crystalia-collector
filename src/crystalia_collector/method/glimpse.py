@@ -3,7 +3,7 @@
 from crystalia_collector.method.generic import GenericMethod
 
 # Composite hash field orders per variant (fixed, never sorted — see design spec)
-_GLIMPSE_FIELDS: tuple[str, ...] = ("filename", "size", "md5", "ctime", "mtime")
+_GLIMPSE_FIELDS: tuple[str, ...] = ("filename", "size", "md5", "mtime")
 _GLIMPSE_SLIM_FIELDS: tuple[str, ...] = ("filename", "size", "mtime", "md5")
 _GLIMPSE_LIGHT_FIELDS: tuple[str, ...] = ("size", "md5", "mtime")
 _GLIMPSE_META_FIELDS: tuple[str, ...] = ("filename", "size", "mtime")
@@ -32,7 +32,7 @@ class GlimpseBase(GenericMethod):
 
 
 class Glimpse(GlimpseBase):
-    """Full glimpse: filename, size, MD5-head, ctime, mtime. Robustness: LOW."""
+    """Full glimpse: filename, size, MD5-head, mtime. Robustness: LOW."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -41,7 +41,7 @@ class Glimpse(GlimpseBase):
 
 
 class GlimpseSlim(GlimpseBase):
-    """Slim glimpse: filename, size, mtime, MD5-head (no ctime). Robustness: LOW."""
+    """Slim glimpse: filename, size, mtime, MD5-head. Robustness: LOW."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -50,7 +50,7 @@ class GlimpseSlim(GlimpseBase):
 
 
 class GlimpseLight(GlimpseBase):
-    """Light glimpse: size, MD5-head, mtime (no name, no ctime). Robustness: VERY_LOW."""
+    """Light glimpse: size, MD5-head, mtime (no name). Robustness: VERY_LOW."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -70,7 +70,7 @@ class GlimpseMeta(GlimpseBase):
 
 
 class GlimpseContent(GlimpseBase):
-    """Content glimpse: size, MD5-head only. No filename/ctime/mtime. Robustness: LOW."""
+    """Content glimpse: size, MD5-head only. No filename/mtime. Robustness: LOW."""
 
     def __init__(self) -> None:
         super().__init__()

@@ -261,9 +261,9 @@ def test_run_pipeline_glimpse_produces_descriptor_tree(tmp_path):
     items = list(g.subjects(RDF.type, ITEM))
     descs = list(g.subjects(RDF.type, DESCRIPTOR))
     assert len(items) == 2  # the file plus its single root directory
-    # Glimpse: 1 top + 5 children (filename, size, md5, ctime, mtime) + 1 item-level
+    # Glimpse: 1 top + 4 children (filename, size, md5, mtime) + 1 item-level
     # relpath for the file, + 1 item-level relpath for its root directory
-    assert len(descs) == 8
+    assert len(descs) == 7
     # The item-level relpath descriptor carries the file's path relative to the scan root
     value_pred = PROV_VALUE
     relpath_values = [
@@ -486,3 +486,24 @@ def test_run_pipeline_glimpse_dir_meta_does_not_crash(tmp_path):
         for v in g.objects(s, PROV_VALUE)
     ]
     assert count_values
+
+
+def test_glimpse_and_glimpse_dir_together_mint_one_id_per_file(tmp_path):
+    """Requesting glimpse and glimpse-dir in one run must mint the same glimpse
+    descriptor id for each file, not two different ids from independent stats."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "file.txt").write_text("hello")
+
+    output = tmp_path / "catalog.ttl"
+    run_pipeline(str(data_dir), ["glimpse", "glimpse-dir"], output, workers=1, fmt="turtle")
+
+    g = Graph()
+    g.parse(output, format="turtle")
+    glimpse_ids = {
+        str(s)
+        for s in g.subjects(RDF.type, DESCRIPTOR)
+        for t in g.objects(s, HAS_TYPE)
+        if str(t).endswith("dtype/glimpse")
+    }
+    assert len(glimpse_ids) == 1

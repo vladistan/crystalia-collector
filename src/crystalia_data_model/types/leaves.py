@@ -45,10 +45,6 @@ def mint_mtime(value: str, *, registry: Registry | None = None) -> Descriptor:
     return mint_leaf("mtime", value, registry=registry)
 
 
-def mint_ctime(value: str, *, registry: Registry | None = None) -> Descriptor:
-    return mint_leaf("ctime", value, registry=registry)
-
-
 # --------------------------------------------------------------------------- hash / positional
 
 
@@ -68,7 +64,7 @@ def mint_md5_region(offset: int, length: int, value: str, *, registry: Registry 
 def mint_glimpse_content(
     *, file_size: Descriptor | str, head: Descriptor | str, registry: Registry | None = None
 ) -> Descriptor:
-    """{file-size, md5-region head 2 KB}: comparison-grade, LOW, no filename/ctime/mtime."""
+    """{file-size, md5-region head 2 KB}: comparison-grade, LOW, no filename or mtime."""
     return mint_composite("glimpse-content", {"file-size": file_size, "head": head}, registry=registry)
 
 
@@ -80,13 +76,12 @@ def mint_glimpse(
     filename: Descriptor | str,
     file_size: Descriptor | str,
     head: Descriptor | str,
-    ctime: Descriptor | str,
     mtime: Descriptor | str,
     registry: Registry | None = None,
 ) -> Descriptor:
     return mint_composite(
         "glimpse",
-        {"filename": filename, "file-size": file_size, "head": head, "ctime": ctime, "mtime": mtime},
+        {"filename": filename, "file-size": file_size, "head": head, "mtime": mtime},
         registry=registry,
     )
 
@@ -144,7 +139,6 @@ def mint_glimpse_dir_meta(
 
 __all__ = [
     "mint_count",
-    "mint_ctime",
     "mint_file_size",
     "mint_filename",
     "mint_format",

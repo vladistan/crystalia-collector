@@ -4,7 +4,6 @@ from crystalia_collector.work import combine_descriptors
 from crystalia_data_model.datamodel.linkml_crystalia import Descriptor, Item
 from crystalia_data_model.types.errors import InvalidDescriptor
 from crystalia_data_model.types.leaves import (
-    mint_ctime,
     mint_file_size,
     mint_filename,
     mint_glimpse,
@@ -111,12 +110,11 @@ def test_combine_descriptors_rejects_wrong_role_child_only_with_resolve(tmp_path
     """
     filename = mint_filename("bad.txt")
     file_size = mint_file_size(100)
-    ctime = mint_ctime("2024-01-01T00:00:00")
     mtime = mint_mtime("2024-01-01T00:00:00")
     wrong_head = mint_md5("deadbeef", length=100)  # should be mint_md5_region
 
-    top = mint_glimpse(filename=filename, file_size=file_size, head=wrong_head, ctime=ctime, mtime=mtime)
-    children = [filename, file_size, ctime, mtime, wrong_head]
+    top = mint_glimpse(filename=filename, file_size=file_size, head=wrong_head, mtime=mtime)
+    children = [filename, file_size, mtime, wrong_head]
 
     items = [Item(id="crys:bad.txt", label="bad.txt", hasDescriptor=[top.id])]
     output = tmp_path / "bad.ttl"
@@ -134,11 +132,10 @@ def test_ensure_valid_without_resolve_misses_wrong_role_child():
 
     filename = mint_filename("bad.txt")
     file_size = mint_file_size(100)
-    ctime = mint_ctime("2024-01-01T00:00:00")
     mtime = mint_mtime("2024-01-01T00:00:00")
     wrong_head = mint_md5("deadbeef", length=100)
 
-    top = mint_glimpse(filename=filename, file_size=file_size, head=wrong_head, ctime=ctime, mtime=mtime)
+    top = mint_glimpse(filename=filename, file_size=file_size, head=wrong_head, mtime=mtime)
 
     assert ensure_valid(top) is top
 

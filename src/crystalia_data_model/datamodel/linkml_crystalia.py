@@ -30,7 +30,7 @@ from pydantic import (
 
 
 metamodel_version = "1.12.0"
-version = "4.0.0"
+version = "4.0.1"
 
 
 class ConfiguredBaseModel(BaseModel):
@@ -714,7 +714,7 @@ linkml_meta = LinkMLMeta({'classes': {'Catalog': {'class_uri': 'crys:Catalog',
                             'slot_uri': 'crys:usesRoot'}},
      'source_file': 'src/crystalia_data_model/schema/linkml_crystalia.yaml',
      'title': 'Crystalia Data Model',
-     'version': '4.0.0'} )
+     'version': '4.0.1'} )
 
 class ItemKind(str, Enum):
     """

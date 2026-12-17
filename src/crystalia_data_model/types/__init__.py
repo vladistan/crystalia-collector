@@ -49,7 +49,6 @@ from crystalia_data_model.types.formats import Detection, Family, FormatEntry, d
 from crystalia_data_model.types.infer import DEFAULT_RULES, InferenceRule, RuleApply, Stage, cross_algorithm_rule, infer
 from crystalia_data_model.types.leaves import (
     mint_count,
-    mint_ctime,
     mint_file_size,
     mint_filename,
     mint_format,
@@ -164,7 +163,6 @@ __all__ = [
     "mint_collector",
     "mint_composite",
     "mint_count",
-    "mint_ctime",
     "mint_file_size",
     "mint_filename",
     "mint_format",

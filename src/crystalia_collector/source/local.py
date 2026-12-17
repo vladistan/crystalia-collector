@@ -44,7 +44,6 @@ class LocalSource:
                 basename=path.name,
                 size=stat.st_size,
                 mtime=datetime.fromtimestamp(stat.st_mtime, UTC),
-                ctime=datetime.fromtimestamp(stat.st_ctime, UTC),
             )
 
     def compute_checksum(self, uri: str, offset: int, length: int | None) -> str:
