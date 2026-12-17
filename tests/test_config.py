@@ -10,7 +10,7 @@ def test_default_values():
     assert settings.default_output_file == "out.rdf"
     assert settings.sentry_environment == "development"
     assert settings.log_json is True
-    assert settings.enable_telemetry is False
+    assert settings.enable_telemetry is True
 
 
 def test_sentry_dsn_defaults_to_none_when_no_default_set(monkeypatch):

@@ -42,7 +42,7 @@ class CollectorSettings(BaseSettings):
     default_format: Literal["turtle", "text"] = "turtle"
 
     # Telemetry
-    enable_telemetry: bool = False
+    enable_telemetry: bool = True
     sentry_dsn: str | None = None
     sentry_environment: str = "development"
     sentry_traces_sample_rate: float = 0.03
