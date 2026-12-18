@@ -179,6 +179,64 @@ def test_combine_end_bypasses_throttle():
     assert sink.payloads[-1]["done"] == 10
 
 
+def test_heartbeat_due_at_one_second_quiet_not_at_point_nine():
+    sink = FakeSink()
+    emitter = ProgressEmitter(sink, FakeClock(), heartbeat_s=1.0)
+    emitter._open_methods.add("glimpse")
+    emitter._streams[("method", "glimpse")] = (0, 0.0)
+    assert emitter.send_heartbeats(0.9) == []
+    assert emitter.send_heartbeats(1.0) == ["glimpse"]
+
+
+def test_heartbeat_fills_each_quiet_gap_and_stops_after_end():
+    sink = FakeSink()
+    emitter = ProgressEmitter(sink, FakeClock(), heartbeat_s=1.0)
+    emitter.send(MethodTick("glimpse", "files", total=3, done=0))
+    sink.payloads.clear()
+
+    # Three items, 1 s apart: a heartbeat should fill each full-second gap.
+    for now in (1.0, 2.0, 3.0):
+        emitter.send_heartbeats(now)
+    heartbeats = [p for p in sink.payloads if p["event"] == "heartbeat"]
+    assert [p["method_id"] for p in heartbeats] == ["glimpse", "glimpse", "glimpse"]
+
+    emitter.send(MethodTick("glimpse", "files", total=3, done=3, end=True))
+    sink.payloads.clear()
+    assert emitter.send_heartbeats(100.0) == []
+
+
+def test_no_heartbeat_when_events_arrive_within_the_window():
+    sink = FakeSink()
+    emitter = ProgressEmitter(sink, FakeClock(), heartbeat_s=1.0, count_step=1, time_step=0.1)
+    emitter.send(MethodTick("glimpse", "files", total=10, done=0))
+    emitter._streams[("method", "glimpse")] = (0, 0.8)
+    assert emitter.send_heartbeats(0.9) == []
+
+
+def test_heartbeat_window_not_reset_by_a_tick_dropped_by_the_throttle():
+    sink = FakeSink()
+    emitter = ProgressEmitter(sink, FakeClock(), heartbeat_s=1.0, count_step=1_000_000, time_step=1e9)
+    emitter.send(MethodTick("glimpse", "files", total=10, done=0))
+    emitter._streams[("method", "glimpse")] = (0, 0.0)
+    emitter.send(MethodTick("glimpse", "files", total=10, done=1))  # dropped by the throttle
+    assert emitter.send_heartbeats(1.0) == ["glimpse"]
+
+
+def test_no_heartbeat_before_a_stream_start_event():
+    sink = FakeSink()
+    emitter = ProgressEmitter(sink, FakeClock(), heartbeat_s=1.0)
+    assert emitter.send_heartbeats(100.0) == []
+
+
+def test_run_end_stops_and_joins_the_heartbeat_thread():
+    sink = FakeSink()
+    emitter = ProgressEmitter(sink, FakeClock(), heartbeat_s=1.0)
+    emitter.send(MethodTick("glimpse", "files", total=1, done=0))
+    assert emitter._heartbeat_thread is not None
+    emitter.send(RunEndTick(status="ok", succeeded=1, failed=0))
+    assert emitter._heartbeat_thread is None
+
+
 def test_run_id_fixed_per_emitter_distinct_across_emitters():
     sink = FakeSink()
     clock = FakeClock()

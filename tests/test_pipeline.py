@@ -247,6 +247,51 @@ def test_run_pipeline_failed_task_file_still_reaches_total(tmp_path, two_file_tr
     assert run_end_ticks[-1].status == "failed"
 
 
+def test_run_pipeline_sends_heartbeats_during_a_slow_method(tmp_path):
+    import time
+
+    from crystalia_collector.progress import ProgressEmitter
+    from crystalia_collector.work import _process_task_file_traced
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    for i in range(4):
+        (data_dir / f"f{i}.txt").write_text(f"file-{i}")
+
+    class CollectingSink:
+        def __init__(self) -> None:
+            self.payloads: list[dict[str, object]] = []
+
+        def send(self, payload: dict[str, object]) -> None:
+            self.payloads.append(payload)
+
+    sink = CollectingSink()
+    emitter = ProgressEmitter(sink, time.monotonic, heartbeat_s=0.05)
+
+    def slow_process(task_file, dsn, trace_context):
+        time.sleep(0.1)
+        return _process_task_file_traced(task_file, dsn, trace_context)
+
+    with (
+        patch("crystalia_collector.work.ProcessPoolExecutor", ThreadPoolExecutor),
+        patch("crystalia_collector.work._process_task_file_traced", side_effect=slow_process),
+    ):
+        run_pipeline(
+            str(data_dir),
+            ["md5"],
+            tmp_path / "catalog.ttl",
+            workers=1,
+            fmt="turtle",
+            progress_callback=emitter.send,
+        )
+
+    heartbeats = [p for p in sink.payloads if p["event"] == "heartbeat"]
+    assert heartbeats
+    assert {p["method_id"] for p in heartbeats} == {"md5"}
+    for payload in heartbeats:
+        assert set(payload) == {"run_id", "pid", "event", "method_id"}
+
+
 def test_run_pipeline_md5_produces_descriptors(tmp_path):
     data_dir = tmp_path / "data"
     data_dir.mkdir()

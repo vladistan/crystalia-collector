@@ -12,6 +12,7 @@ import json
 import os
 import socket
 import sys
+import threading
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -68,6 +69,13 @@ class RunEndTick:
     failed: int
 
 
+@dataclass(frozen=True)
+class HeartbeatEvent:
+    """A dead-man's-switch event for an open `method` stream quiet for `heartbeat_s`."""
+
+    method_id: str
+
+
 ProgressTick = RunStartTick | StartupTick | MethodTick | CombineTick | RunEndTick
 
 
@@ -116,8 +124,9 @@ class ProgressEmitter:
 
     A `method` or `phase` stream emits at most every `count_step` items or
     `time_step` seconds, never before `done` advances `percent_step` of
-    `total` (caps a long, slow stream near `1 / percent_step` events). The
-    first tick of a stream, an `end` tick and `done == total` always go out.
+    `total`. The first tick, an `end` tick and `done == total` always go out.
+    One daemon thread sends a `heartbeat` for a quiet `method` stream, from
+    its first tick to `run_end`.
     """
 
     def __init__(
@@ -127,15 +136,21 @@ class ProgressEmitter:
         count_step: int = 200,
         time_step: float = 0.25,
         percent_step: float = 0.05,
+        heartbeat_s: float = 1.0,
     ) -> None:
         self._sink = sink
         self._clock = clock
         self._count_step = count_step
         self._time_step = time_step
         self._percent_step = percent_step
+        self._heartbeat_s = heartbeat_s
         self._run_id = os.environ.get("CRYSTALIA_PROGRESS_RUN_ID") or uuid.uuid4().hex
         self._pid = os.getpid()
         self._streams: dict[tuple[str, str], tuple[int, float]] = {}
+        self._lock = threading.RLock()
+        self._open_methods: set[str] = set()
+        self._heartbeat_thread: threading.Thread | None = None
+        self._stop_heartbeat = threading.Event()
 
     def send(self, tick: ProgressTick) -> None:
         """Dispatch one tick to its event payload, applying that stream's throttle."""
@@ -143,6 +158,7 @@ class ProgressEmitter:
             self._raw({"event": "run_start", "methods": tick.methods, "phases": tick.phases})
         elif isinstance(tick, RunEndTick):
             self._raw({"event": "run_end", "status": tick.status, "succeeded": tick.succeeded, "failed": tick.failed})
+            self._stop_heartbeat_thread()
         elif isinstance(tick, StartupTick):
             self._stream(
                 ("phase", "startup"),
@@ -156,6 +172,12 @@ class ProgressEmitter:
                 },
             )
         elif isinstance(tick, MethodTick):
+            with self._lock:
+                if tick.end:
+                    self._open_methods.discard(tick.method_id)
+                elif tick.method_id not in self._open_methods:
+                    self._open_methods.add(tick.method_id)
+                    self._start_heartbeat_thread()
             self._stream(
                 ("method", tick.method_id),
                 force=tick.end,
@@ -197,23 +219,64 @@ class ProgressEmitter:
         total: int = 0,
         done: int = 0,
     ) -> None:
-        now = self._clock()
-        last = self._streams.get(key)
-        if force or last is None:
-            emit = True
-        else:
-            time_or_count_due = (now - last[1] >= self._time_step) or (
-                by_count and (done - last[0] >= self._count_step or done >= total)
-            )
-            if by_count and total > 0:
-                percent_floor = max(1, round(total * self._percent_step))
-                percent_due = done - last[0] >= percent_floor
+        with self._lock:
+            now = self._clock()
+            last = self._streams.get(key)
+            if force or last is None:
+                emit = True
             else:
-                percent_due = True
-            emit = time_or_count_due and percent_due
-        if emit:
-            self._streams[key] = (done, now)
-            self._raw(payload)
+                time_or_count_due = (now - last[1] >= self._time_step) or (
+                    by_count and (done - last[0] >= self._count_step or done >= total)
+                )
+                if by_count and total > 0:
+                    percent_floor = max(1, round(total * self._percent_step))
+                    percent_due = done - last[0] >= percent_floor
+                else:
+                    percent_due = True
+                emit = time_or_count_due and percent_due
+            if emit:
+                self._streams[key] = (done, now)
+                self._raw(payload)
 
     def _raw(self, fields: dict[str, object]) -> None:
-        self._sink.send({"run_id": self._run_id, "pid": self._pid, **fields})
+        with self._lock:
+            self._sink.send({"run_id": self._run_id, "pid": self._pid, **fields})
+
+    def _start_heartbeat_thread(self) -> None:
+        # Caller holds self._lock (an RLock), so this nested acquire is safe.
+        with self._lock:
+            if self._heartbeat_thread is None:
+                self._stop_heartbeat.clear()
+                self._heartbeat_thread = threading.Thread(target=self._heartbeat_loop, daemon=True)
+                self._heartbeat_thread.start()
+
+    def _stop_heartbeat_thread(self) -> None:
+        self._stop_heartbeat.set()
+        thread = self._heartbeat_thread
+        if thread is not None:
+            thread.join(timeout=max(self._heartbeat_s, 1.0))
+            self._heartbeat_thread = None
+
+    def _heartbeat_loop(self) -> None:
+        while not self._stop_heartbeat.wait(self._heartbeat_s / 4):
+            self.send_heartbeats(self._clock())
+
+    def send_heartbeats(self, now: float) -> list[str]:
+        """Send a `heartbeat` for each open `method` stream quiet since `heartbeat_s`.
+
+        Pure with respect to time (driven by `now`, not real sleeping), so a
+        test can call it directly without starting the background thread.
+        Returns the method ids a heartbeat went out for.
+        """
+        with self._lock:
+            due = [
+                method_id
+                for method_id in self._open_methods
+                if (last := self._streams.get(("method", method_id))) is not None
+                and now - last[1] >= self._heartbeat_s
+            ]
+            for method_id in due:
+                prev_done = self._streams[("method", method_id)][0]
+                self._streams[("method", method_id)] = (prev_done, now)
+                self._raw({"event": "heartbeat", "method_id": method_id})
+        return due
