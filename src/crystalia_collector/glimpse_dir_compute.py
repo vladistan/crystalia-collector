@@ -9,12 +9,10 @@ from crystalia_data_model.types.rollup import (
     mint_glimpse_dir,
     mint_glimpse_dir_content,
     mint_glimpse_dir_light,
-    mint_glimpse_dir_slim,
 )
 
 _ROLLUP_MINTERS = {
     "glimpse-dir": mint_glimpse_dir,
-    "glimpse-dir-slim": mint_glimpse_dir_slim,
     "glimpse-dir-light": mint_glimpse_dir_light,
     "glimpse-dir-content": mint_glimpse_dir_content,
 }

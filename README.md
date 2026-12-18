@@ -72,7 +72,7 @@ coverage from `length` and the file's own size via the DM API
 (`crystalia_data_model.types`), rather than reading a stored value that could
 drift from the bytes actually hashed.
 
-The `glimpse`, `glimpse-slim`, `glimpse-light`, `glimpse-meta` and
+The `glimpse`, `glimpse-light`, `glimpse-meta` and
 `glimpse-dir*` methods are classified by the DM registry as
 authority/recency-grade: fast to compute, useful for change detection and
 dataset comparison, but not a cryptographic proof of content over the full

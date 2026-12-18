@@ -4,7 +4,6 @@ from crystalia_collector.method.generic import GenericMethod
 
 # Composite hash field orders per variant (fixed, never sorted — see design spec)
 _GLIMPSE_FIELDS: tuple[str, ...] = ("filename", "size", "md5", "mtime")
-_GLIMPSE_SLIM_FIELDS: tuple[str, ...] = ("filename", "size", "mtime", "md5")
 _GLIMPSE_LIGHT_FIELDS: tuple[str, ...] = ("size", "md5", "mtime")
 _GLIMPSE_META_FIELDS: tuple[str, ...] = ("filename", "size", "mtime")
 _GLIMPSE_CONTENT_FIELDS: tuple[str, ...] = ("size", "md5")
@@ -38,15 +37,6 @@ class Glimpse(GlimpseBase):
         super().__init__()
         self.id = "glimpse"
         self.fields = _GLIMPSE_FIELDS
-
-
-class GlimpseSlim(GlimpseBase):
-    """Slim glimpse: filename, size, mtime, MD5-head. Robustness: LOW."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.id = "glimpse-slim"
-        self.fields = _GLIMPSE_SLIM_FIELDS
 
 
 class GlimpseLight(GlimpseBase):

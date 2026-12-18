@@ -86,21 +86,6 @@ def mint_glimpse(
     )
 
 
-def mint_glimpse_slim(
-    *,
-    filename: Descriptor | str,
-    file_size: Descriptor | str,
-    mtime: Descriptor | str,
-    head: Descriptor | str,
-    registry: Registry | None = None,
-) -> Descriptor:
-    return mint_composite(
-        "glimpse-slim",
-        {"filename": filename, "file-size": file_size, "mtime": mtime, "head": head},
-        registry=registry,
-    )
-
-
 def mint_glimpse_light(
     *,
     file_size: Descriptor | str,
@@ -147,7 +132,6 @@ __all__ = [
     "mint_glimpse_dir_meta",
     "mint_glimpse_light",
     "mint_glimpse_meta",
-    "mint_glimpse_slim",
     "mint_md5",
     "mint_md5_region",
     "mint_mtime",

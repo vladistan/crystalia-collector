@@ -56,13 +56,6 @@ _GLIMPSES: tuple[TypeEntry, ...] = (
         doc=f"legacy v1 glimpse (authority-grade: carries name and mtime); {_PENDING}",
     ),
     field_composite(
-        "glimpse-slim",
-        (("filename", "filename"), ("file-size", "file-size"), ("mtime", "mtime"), _HEAD),
-        Grade.AUTHORITY,
-        Robustness.LOW,
-        doc=f"legacy v1 slim glimpse; {_PENDING}",
-    ),
-    field_composite(
         "glimpse-light",
         (("file-size", "file-size"), _HEAD, ("mtime", "mtime")),
         Grade.AUTHORITY,
@@ -98,13 +91,6 @@ _ROLLUPS: tuple[TypeEntry, ...] = (
         Robustness.LOW,
         roles=(("filename", "filename"), ("mtime", "mtime"), ("count", "count")),
         doc=f"legacy v1 directory glimpse: own filename/mtime/count then the named rollup; {_PENDING}",
-    ),
-    rollup(
-        "glimpse-dir-slim",
-        Grade.AUTHORITY,
-        Robustness.LOW,
-        roles=(("filename", "filename"), ("mtime", "mtime")),
-        doc=f"legacy v1 slim directory glimpse; {_PENDING}",
     ),
     rollup(
         "glimpse-dir-light",

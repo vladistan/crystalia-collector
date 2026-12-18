@@ -8,7 +8,6 @@ from crystalia_collector.method.glimpse_dir import (
     GlimpseDirContent,
     GlimpseDirLight,
     GlimpseDirMeta,
-    GlimpseDirSlim,
 )
 from crystalia_data_model.types.errors import IncompleteRollup
 from crystalia_data_model.types.leaves import mint_filename
@@ -16,7 +15,6 @@ from crystalia_data_model.types.rollup import (
     mint_glimpse_dir,
     mint_glimpse_dir_content,
     mint_glimpse_dir_light,
-    mint_glimpse_dir_slim,
 )
 from crystalia_data_model.types.validate import ensure_valid
 
@@ -82,7 +80,7 @@ def test_glimpse_dir_meta_ignores_child_content():
 
 
 def test_all_dir_variants_mint_a_valid_top():
-    for method in [GlimpseDir(), GlimpseDirSlim(), GlimpseDirLight(), GlimpseDirMeta(), GlimpseDirContent()]:
+    for method in [GlimpseDir(), GlimpseDirLight(), GlimpseDirMeta(), GlimpseDirContent()]:
         top, _ = build_dir_descriptor("dir", _NOW, method, [])
         assert ensure_valid(top) is top, f"{method.id} top failed ensure_valid"
 
@@ -108,12 +106,6 @@ def test_glimpse_dir_top_references_child_ids():
     assert set(top.hasDescriptor) == {c.id for c in children}
 
 
-def test_glimpse_dir_slim_no_count_child():
-    top, children = build_dir_descriptor("dir", _NOW, GlimpseDirSlim(), [])
-
-    assert not any(c.hasType == "crys:dtype/count" for c in children)
-
-
 # --- DM equivalence, IncompleteRollup, bottom-up order independence ---
 
 
@@ -129,22 +121,6 @@ def test_glimpse_dir_iri_equals_dm_rollup_dir_result():
         filename=by_type["crys:dtype/filename"],
         mtime=by_type["crys:dtype/mtime"],
         count=by_type["crys:dtype/count"],
-    )
-    assert top.id == expected.id
-    assert top.value == expected.value
-
-
-def test_glimpse_dir_slim_iri_equals_dm_rollup_dir_result():
-    child_descs = [("a.txt", _fake_desc("aaa")), ("b.txt", _fake_desc("bbb"))]
-
-    top, children = build_dir_descriptor("data", _NOW, GlimpseDirSlim(), child_descs)
-
-    by_type = {c.hasType: c for c in children}
-    expected = mint_glimpse_dir_slim(
-        len(child_descs),
-        child_descs,
-        filename=by_type["crys:dtype/filename"],
-        mtime=by_type["crys:dtype/mtime"],
     )
     assert top.id == expected.id
     assert top.value == expected.value

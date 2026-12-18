@@ -57,7 +57,6 @@ from crystalia_data_model.types.leaves import (
     mint_glimpse_dir_meta,
     mint_glimpse_light,
     mint_glimpse_meta,
-    mint_glimpse_slim,
     mint_md5,
     mint_md5_region,
     mint_mtime,
@@ -98,7 +97,6 @@ from crystalia_data_model.types.rollup import (
     mint_glimpse_dir,
     mint_glimpse_dir_content,
     mint_glimpse_dir_light,
-    mint_glimpse_dir_slim,
     rollup_dir,
 )
 from crystalia_data_model.types.validate import ensure_valid, validate
@@ -172,10 +170,8 @@ __all__ = [
     "mint_glimpse_dir_content",
     "mint_glimpse_dir_light",
     "mint_glimpse_dir_meta",
-    "mint_glimpse_dir_slim",
     "mint_glimpse_light",
     "mint_glimpse_meta",
-    "mint_glimpse_slim",
     "mint_leaf",
     "mint_host",
     "mint_md5",

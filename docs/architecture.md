@@ -532,7 +532,6 @@ with typed child descriptors.
 | Variant | Fields | Robustness |
 |---------|--------|------------|
 | `glimpse` | name, size, md5, ctime, mtime | LOW |
-| `glimpse-slim` | name, size, mtime, md5 | LOW |
 | `glimpse-light` | size, md5, mtime | VERY_LOW |
 | `glimpse-meta` | name, size, mtime | VERY_LOW |
 
@@ -541,7 +540,6 @@ with typed child descriptors.
 | Variant | Fields | Robustness |
 |---------|--------|------------|
 | `glimpse-dir` | name, mtime, count, rollup_hash | LOW |
-| `glimpse-dir-slim` | name, mtime, rollup_hash | LOW |
 | `glimpse-dir-light` | mtime, rollup_hash | VERY_LOW |
 | `glimpse-dir-meta` | name, mtime, count | VERY_LOW |
 
@@ -591,11 +589,9 @@ stability as the model evolves.
 | Variant | Field order |
 |---------|-------------|
 | `glimpse` | filename, size, md5, ctime, mtime |
-| `glimpse-slim` | filename, size, mtime, md5 |
 | `glimpse-light` | size, md5, mtime |
 | `glimpse-meta` | filename, size, mtime |
 | `glimpse-dir` | filename, mtime, count, then child item IDs sorted alphabetically |
-| `glimpse-dir-slim` | filename, mtime, then child item IDs sorted alphabetically |
 | `glimpse-dir-light` | mtime, then child item IDs sorted alphabetically |
 
 **Hash input format** — one line per field:
@@ -647,7 +643,6 @@ children:
 | Dir Variant | Child hash source | Detects content changes? |
 |-------------|-------------------|--------------------------|
 | `glimpse-dir` | child's `glimpse` hash (name, size, md5, ctime, mtime) | Yes |
-| `glimpse-dir-slim` | child's `glimpse-slim` hash (name, size, mtime, md5) | Yes |
 | `glimpse-dir-light` | child's `glimpse-light` hash (size, md5, mtime) | Yes |
 | `glimpse-dir-meta` | no rollup | No (structural only) |
 

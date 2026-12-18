@@ -4,7 +4,6 @@ from crystalia_collector.method.generic import GenericMethod
 
 # Composite hash field orders per variant (fixed, never sorted — see design spec)
 _GLIMPSE_DIR_FIELDS: tuple[str, ...] = ("filename", "mtime", "count")
-_GLIMPSE_DIR_SLIM_FIELDS: tuple[str, ...] = ("filename", "mtime")
 _GLIMPSE_DIR_LIGHT_FIELDS: tuple[str, ...] = ("mtime",)
 _GLIMPSE_DIR_META_FIELDS: tuple[str, ...] = ("filename", "mtime", "count")
 _GLIMPSE_DIR_CONTENT_FIELDS: tuple[str, ...] = ()
@@ -42,16 +41,6 @@ class GlimpseDir(GlimpseDirBase):
         self.id = "glimpse-dir"
         self.fields = _GLIMPSE_DIR_FIELDS
         self.paired_file_method_id = "glimpse"
-
-
-class GlimpseDirSlim(GlimpseDirBase):
-    """Slim dir glimpse: filename, mtime + rollup from glimpse-slim. Robustness: LOW."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.id = "glimpse-dir-slim"
-        self.fields = _GLIMPSE_DIR_SLIM_FIELDS
-        self.paired_file_method_id = "glimpse-slim"
 
 
 class GlimpseDirLight(GlimpseDirBase):

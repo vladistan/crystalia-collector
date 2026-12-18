@@ -8,7 +8,7 @@
 
 <https://w3id.org/crystalia/data/catalog/00000000-0000-0000-0000-000000000000> a crys:Catalog ;
     rdfs:label "formats" ;
-    dct:conformsTo <https://w3id.org/crystalia/schema/4.0.1> ;
+    dct:conformsTo <https://w3id.org/crystalia/schema/4.0.2> ;
     prov:wasGeneratedBy <https://w3id.org/crystalia/data/survey/00000000-0000-0000-0000-000000000000> ;
     crys:descriptorCount 21 ;
     crys:hasRoot cryd:recorded-item-0001 ;

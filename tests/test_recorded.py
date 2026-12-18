@@ -88,12 +88,10 @@ def _prepare_tree(tmp_path: Path) -> Path:
 
 _METHODS = [
     "glimpse",
-    "glimpse-slim",
     "glimpse-light",
     "glimpse-meta",
     "glimpse-content",
     "glimpse-dir",
-    "glimpse-dir-slim",
     "glimpse-dir-light",
     "glimpse-dir-meta",
     "glimpse-dir-content",

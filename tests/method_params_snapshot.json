@@ -37,12 +37,6 @@
     "paired_file_method_id": "glimpse-meta",
     "robustness": "VERY_LOW"
   },
-  "glimpse-dir-slim": {
-    "fields": "filename,mtime",
-    "has_rollup": "True",
-    "paired_file_method_id": "glimpse-slim",
-    "robustness": "LOW"
-  },
   "glimpse-light": {
     "fields": "size,md5,mtime",
     "robustness": "VERY_LOW"
@@ -50,10 +44,6 @@
   "glimpse-meta": {
     "fields": "filename,size,mtime",
     "robustness": "VERY_LOW"
-  },
-  "glimpse-slim": {
-    "fields": "filename,size,mtime,md5",
-    "robustness": "LOW"
   },
   "md5": {
     "block_size": "0"

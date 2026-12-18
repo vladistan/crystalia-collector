@@ -12,7 +12,6 @@ from crystalia_data_model.types.leaves import (
     mint_glimpse_content,
     mint_glimpse_light,
     mint_glimpse_meta,
-    mint_glimpse_slim,
     mint_md5_region,
     mint_mtime,
 )
@@ -27,7 +26,6 @@ _FIELD_TO_ROLE: dict[str, str] = {
 
 _COMPOSITE_MINTERS = {
     "glimpse": mint_glimpse,
-    "glimpse-slim": mint_glimpse_slim,
     "glimpse-light": mint_glimpse_light,
     "glimpse-meta": mint_glimpse_meta,
     "glimpse-content": mint_glimpse_content,

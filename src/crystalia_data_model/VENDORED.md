@@ -1,10 +1,10 @@
 # Vendored package: `crystalia_data_model`
 
-**Source:** `crystalia-data-model` tag `v4.0.1` @ `35980cd`
+**Source:** `crystalia-data-model` tag `v4.0.2` @ `8a4125a`
 (`src/crystalia_data_model/`, the LinkML-generated Pydantic data model plus
 the `types/` behaviour package, at `../crystalia-data-model`).
 
-**Tree hash:** `581b0c9d1181168822cccd27ed935a31eefd69f5613ee69dd1f2fc2da0b36b4e`
+**Tree hash:** `e3e212368c160db7f866e9b486e276eb92c7381472c1edb273470ed6947e50df`
 (`tests/test_vendored_dm.py::vendored_tree_hash`, sorted relative paths and
 file bytes fed into one SHA-256 digest, `__pycache__` excluded).
 

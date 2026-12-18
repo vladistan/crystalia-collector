@@ -2,7 +2,7 @@
 id: https://w3id.org/crystalia
 name: crystalia-datamodel
 title: Crystalia Data Model
-version: 4.0.1
+version: 4.0.2
 description: |-
   Crystalia is a set of tools for describing and comparing datasets: the
   [Collector](https://github.com/vladistan/crystalia-collector) surveys data,

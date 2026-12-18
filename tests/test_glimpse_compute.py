@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from crystalia_collector.glimpse_compute import build_file_descriptor
-from crystalia_collector.method.glimpse import Glimpse, GlimpseContent, GlimpseLight, GlimpseMeta, GlimpseSlim
+from crystalia_collector.method.glimpse import Glimpse, GlimpseContent, GlimpseLight, GlimpseMeta
 from crystalia_collector.source import FileObject
 from crystalia_collector.source.local import LocalSource
 from crystalia_data_model.datamodel.linkml_crystalia import Descriptor
@@ -15,7 +15,6 @@ from crystalia_data_model.types.leaves import (
     mint_glimpse_content,
     mint_glimpse_light,
     mint_glimpse_meta,
-    mint_glimpse_slim,
     mint_md5_region,
 )
 from crystalia_data_model.types.validate import ensure_valid
@@ -57,25 +56,6 @@ def test_glimpse_child_leaves_equal_dm_leaf_mint(tmp_path):
     expected = mint_md5_region(0, 100, hashlib.md5(data).hexdigest())
     assert md5_child.id == expected.id
     assert md5_child.value == expected.value
-
-
-def test_glimpse_slim_top_iri_equals_dm_mint(tmp_path):
-    data = b"slim"
-    (tmp_path / "file.txt").write_bytes(data)
-    source = LocalSource()
-    file_obj = list(source.list_files(str(tmp_path)))[0]
-
-    top, children = build_file_descriptor(file_obj, GlimpseSlim(), source)
-
-    by_type = {c.hasType: c for c in children}
-    expected = mint_glimpse_slim(
-        filename=by_type["crys:dtype/filename"],
-        file_size=by_type["crys:dtype/file-size"],
-        mtime=by_type["crys:dtype/mtime"],
-        head=by_type["crys:dtype/md5-region"],
-    )
-    assert top.id == expected.id
-    assert top.value == expected.value
 
 
 def test_glimpse_light_top_iri_equals_dm_mint(tmp_path):
@@ -126,10 +106,6 @@ def test_glimpse_variants_reject_wrong_role_head_with_resolve():
     for top, all_children in (
         (
             mint_glimpse(filename=filename, file_size=file_size, head=wrong_head, mtime=mtime),
-            [filename, file_size, mtime, wrong_head],
-        ),
-        (
-            mint_glimpse_slim(filename=filename, file_size=file_size, mtime=mtime, head=wrong_head),
             [filename, file_size, mtime, wrong_head],
         ),
         (
@@ -227,7 +203,7 @@ def test_all_variants_mint_a_valid_top(tmp_path):
     source = LocalSource()
     file_obj = list(source.list_files(str(tmp_path)))[0]
 
-    for method in [Glimpse(), GlimpseSlim(), GlimpseLight(), GlimpseMeta()]:
+    for method in [Glimpse(), GlimpseLight(), GlimpseMeta()]:
         top, _ = build_file_descriptor(file_obj, method, source)
         assert ensure_valid(top) is top, f"{method.id} top failed ensure_valid"
 
@@ -263,7 +239,6 @@ def test_child_count_matches_variant_fields(tmp_path):
 
     for method, expected_count in [
         (Glimpse(), 4),  # filename, size, md5, mtime
-        (GlimpseSlim(), 4),  # filename, size, mtime, md5
         (GlimpseLight(), 3),  # size, md5, mtime
         (GlimpseMeta(), 3),  # filename, size, mtime
     ]:
@@ -411,7 +386,7 @@ def test_glimpse_content_included_in_all_variants_valid_top(tmp_path):
     source = LocalSource()
     file_obj = list(source.list_files(str(tmp_path)))[0]
 
-    for method in [Glimpse(), GlimpseSlim(), GlimpseLight(), GlimpseMeta(), GlimpseContent()]:
+    for method in [Glimpse(), GlimpseLight(), GlimpseMeta(), GlimpseContent()]:
         top, _ = build_file_descriptor(file_obj, method, source)
         assert ensure_valid(top) is top, f"{method.id} top failed ensure_valid"
 

@@ -75,19 +75,6 @@ def mint_glimpse_dir(
     )
 
 
-def mint_glimpse_dir_slim(
-    expected: int,
-    children: Iterable[NamedChild],
-    *,
-    filename: Descriptor | str,
-    mtime: Descriptor | str,
-    registry: Registry | None = None,
-) -> Descriptor:
-    return rollup_dir(
-        "glimpse-dir-slim", expected, children, fields={"filename": filename, "mtime": mtime}, registry=registry
-    )
-
-
 def mint_glimpse_dir_light(
     expected: int,
     children: Iterable[NamedChild],
@@ -102,6 +89,5 @@ __all__ = [
     "mint_glimpse_dir",
     "mint_glimpse_dir_content",
     "mint_glimpse_dir_light",
-    "mint_glimpse_dir_slim",
     "rollup_dir",
 ]
