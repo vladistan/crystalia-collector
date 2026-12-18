@@ -989,8 +989,15 @@ def run_pipeline(
     now = clock or (lambda: datetime.now(UTC))
     started = now()
 
+    # Process glimpse-dir methods before their paired standalone file methods,
+    # regardless of the order the caller listed them in, so run_pipeline's own
+    # descriptor cache below is populated by the time a paired file method is
+    # reached. run_start reports this order, since it is the order streams
+    # actually open in, not the caller's --method order.
+    scan_order = sorted(method_ids, key=lambda mid: not isinstance(method_by_id(mid), GlimpseDirBase))
+
     if progress_callback:
-        progress_callback(RunStartTick(methods=method_ids, phases=["startup", *method_ids, "combine"]))
+        progress_callback(RunStartTick(methods=scan_order, phases=["startup", *scan_order, "combine"]))
 
     # Collect descriptors per file URI across all methods
     merged_files: dict[str, list[Descriptor]] = defaultdict(list)
@@ -1009,11 +1016,6 @@ def run_pipeline(
         # (scan_with_dirs). When that paired id also appears standalone in method_ids,
         # reuse those descriptors instead of re-stat'ing the same files a second time.
         glimpse_file_cache: dict[str, dict[str, list[Descriptor]]] = {}
-
-        # Process glimpse-dir methods before their paired standalone file methods,
-        # regardless of the order the caller listed them in, so the cache above is
-        # always populated by the time a paired file method is reached.
-        scan_order = sorted(method_ids, key=lambda mid: not isinstance(method_by_id(mid), GlimpseDirBase))
 
         for method_id in scan_order:
             with sentry_sdk.start_span(op="method", name=method_id) as method_span:

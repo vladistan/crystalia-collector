@@ -205,6 +205,29 @@ def test_run_pipeline_sends_run_start_and_run_end(collect_ticks):
     assert isinstance(ticks[-1], RunEndTick)
     assert ticks[-1].status == "ok"
     assert ticks[-1].succeeded == 2
+
+
+def test_run_pipeline_run_start_lists_methods_in_actual_scan_order(tmp_path):
+    # glimpse-dir always scans before its paired standalone glimpse, regardless
+    # of --method order; run_start must report that order, not the CLI order.
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "a.txt").write_text("alpha")
+
+    ticks = []
+    run_pipeline(
+        str(data_dir),
+        ["glimpse", "glimpse-dir"],
+        tmp_path / "catalog.ttl",
+        workers=1,
+        fmt="turtle",
+        progress_callback=ticks.append,
+    )
+
+    run_start = ticks[0]
+    assert isinstance(run_start, RunStartTick)
+    assert run_start.methods == ["glimpse-dir", "glimpse"]
+    assert run_start.phases == ["startup", "glimpse-dir", "glimpse", "combine"]
     assert ticks[-1].failed == 0
 
 
