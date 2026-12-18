@@ -1,4 +1,4 @@
-"""Tests for progress.py: throttle, sinks and sink selection."""
+"""Tests for progress.py: event dispatch, throttle, sinks and sink selection."""
 
 import json
 import socket
@@ -9,9 +9,13 @@ import pytest
 import structlog
 
 from crystalia_collector.progress import (
+    CombineTick,
+    MethodTick,
     ProgressEmitter,
-    ProgressTick,
+    RunEndTick,
+    RunStartTick,
     SocketSink,
+    StartupTick,
     StdoutSink,
     resolve_sink,
 )
@@ -19,10 +23,10 @@ from crystalia_collector.progress import (
 
 class FakeSink:
     def __init__(self) -> None:
-        self.ticks: list[ProgressTick] = []
+        self.payloads: list[dict[str, object]] = []
 
-    def send(self, tick: ProgressTick) -> None:
-        self.ticks.append(tick)
+    def send(self, payload: dict[str, object]) -> None:
+        self.payloads.append(payload)
 
 
 class FakeClock:
@@ -33,83 +37,130 @@ class FakeClock:
         return self.now
 
 
-def test_throttle_emits_at_count_step():
+def test_run_start_always_sent():
+    sink = FakeSink()
+    emitter = ProgressEmitter(sink, FakeClock())
+    emitter.send(RunStartTick(methods=["md5"], phases=["startup", "md5", "combine"]))
+    assert sink.payloads[0]["event"] == "run_start"
+    assert sink.payloads[0]["methods"] == ["md5"]
+    assert sink.payloads[0]["phases"] == ["startup", "md5", "combine"]
+
+
+def test_run_end_always_sent():
+    sink = FakeSink()
+    emitter = ProgressEmitter(sink, FakeClock())
+    emitter.send(RunEndTick(status="ok", succeeded=3, failed=0))
+    assert sink.payloads[0] == {
+        "run_id": sink.payloads[0]["run_id"],
+        "pid": sink.payloads[0]["pid"],
+        "event": "run_end",
+        "status": "ok",
+        "succeeded": 3,
+        "failed": 0,
+    }
+
+
+def test_method_throttle_emits_at_count_step():
     sink = FakeSink()
     clock = FakeClock()
     emitter = ProgressEmitter(sink, clock, count_step=200, time_step=1e9)
     for done in range(1, 1001):
-        emitter.tick("md5", "file", total=1000, done=done)
-    assert [t.done for t in sink.ticks] == [1, 201, 401, 601, 801, 1000]
+        emitter.send(MethodTick("md5", "files", total=1000, done=done))
+    assert [p["done"] for p in sink.payloads] == [1, 201, 401, 601, 801, 1000]
 
 
-def test_throttle_emits_every_tick_past_time_step():
+def test_method_throttle_emits_every_tick_past_time_step():
     sink = FakeSink()
     clock = FakeClock()
     emitter = ProgressEmitter(sink, clock, count_step=1_000_000, time_step=1.0)
     for done in range(1, 5):
         clock.now = float(done)
-        emitter.tick("md5", "file", total=10, done=done)
-    assert [t.done for t in sink.ticks] == [1, 2, 3, 4]
+        emitter.send(MethodTick("md5", "files", total=10, done=done))
+    assert [p["done"] for p in sink.payloads] == [1, 2, 3, 4]
 
 
-def test_done_equals_total_always_emits():
+def test_method_done_equals_total_always_emits():
+    sink = FakeSink()
+    emitter = ProgressEmitter(sink, FakeClock(), count_step=1_000_000, time_step=1e9)
+    emitter.send(MethodTick("md5", "files", total=5, done=5))
+    assert sink.payloads[-1]["done"] == 5
+    assert sink.payloads[-1]["total"] == 5
+
+
+def test_method_zero_total_stream_emits_one_event():
+    sink = FakeSink()
+    emitter = ProgressEmitter(sink, FakeClock())
+    emitter.send(MethodTick("glimpse-full", "files", total=0, done=0))
+    assert len(sink.payloads) == 1
+    assert sink.payloads[0]["total"] == 0
+
+
+def test_method_and_phase_streams_have_separate_throttle_state():
     sink = FakeSink()
     clock = FakeClock()
     emitter = ProgressEmitter(sink, clock, count_step=1_000_000, time_step=1e9)
-    emitter.tick("md5", "file", total=5, done=5)
-    assert sink.ticks[-1].done == 5
-    assert sink.ticks[-1].total == 5
+    emitter.send(MethodTick("md5", "files", total=100, done=1))
+    emitter.send(CombineTick(total=50, done=1))
+    assert len(sink.payloads) == 2
+    assert {p["event"] for p in sink.payloads} == {"method", "phase"}
 
 
-def test_zero_total_stream_emits_one_tick():
+def test_new_method_stream_emits_first_event():
     sink = FakeSink()
-    clock = FakeClock()
-    emitter = ProgressEmitter(sink, clock)
-    emitter.tick("glimpse-full", "file", total=0, done=0)
-    assert len(sink.ticks) == 1
-    assert sink.ticks[0].total == 0
+    emitter = ProgressEmitter(sink, FakeClock(), count_step=1_000_000, time_step=1e9)
+    emitter.send(MethodTick("md5", "files", total=100, done=1))
+    emitter.send(MethodTick("glimpse-full", "files", total=50, done=1))
+    assert len(sink.payloads) == 2
+    assert {p["method_id"] for p in sink.payloads} == {"md5", "glimpse-full"}
 
 
-def test_new_stream_emits_first_tick():
+def test_method_end_sends_event_even_when_throttle_would_drop_it():
     sink = FakeSink()
-    clock = FakeClock()
-    emitter = ProgressEmitter(sink, clock, count_step=1_000_000, time_step=1e9)
-    emitter.tick("md5", "file", total=100, done=1)
-    emitter.tick("glimpse-full", "file", total=50, done=1)
-    assert len(sink.ticks) == 2
-    assert {t.method_id for t in sink.ticks} == {"md5", "glimpse-full"}
+    emitter = ProgressEmitter(sink, FakeClock(), count_step=1_000_000, time_step=1e9)
+    emitter.send(MethodTick("md5", "files", total=1000, done=1))
+    emitter.send(MethodTick("md5", "files", total=1000, done=2, end=True))
+    assert sink.payloads[-1]["end"] is True
+    assert sink.payloads[-1]["done"] == 2
+
+
+def test_startup_event_done_true_bypasses_throttle():
+    sink = FakeSink()
+    emitter = ProgressEmitter(sink, FakeClock(), count_step=1_000_000, time_step=1e9)
+    emitter.send(StartupTick(files_found=1, bytes_found=10))
+    emitter.send(StartupTick(files_found=2, bytes_found=20, done=True))
+    assert len(sink.payloads) == 2
+    assert sink.payloads[-1]["done"] is True
+    assert sink.payloads[-1]["files_found"] == 2
+
+
+def test_combine_end_bypasses_throttle():
+    sink = FakeSink()
+    emitter = ProgressEmitter(sink, FakeClock(), count_step=1_000_000, time_step=1e9)
+    emitter.send(CombineTick(total=10, done=1))
+    emitter.send(CombineTick(total=10, done=10, end=True))
+    assert sink.payloads[-1]["end"] is True
+    assert sink.payloads[-1]["done"] == 10
 
 
 def test_run_id_fixed_per_emitter_distinct_across_emitters():
     sink = FakeSink()
     clock = FakeClock()
     emitter_a = ProgressEmitter(sink, clock)
-    emitter_a.tick("md5", "file", total=10, done=1)
-    emitter_a.tick("md5", "file", total=10, done=10)
+    emitter_a.send(MethodTick("md5", "files", total=10, done=1))
+    emitter_a.send(MethodTick("md5", "files", total=10, done=10))
     emitter_b = ProgressEmitter(sink, clock)
-    emitter_b.tick("md5", "file", total=10, done=1)
-    ids = {t.run_id for t in sink.ticks}
-    assert sink.ticks[0].run_id == sink.ticks[1].run_id
+    emitter_b.send(MethodTick("md5", "files", total=10, done=1))
+    ids = {p["run_id"] for p in sink.payloads}
+    assert sink.payloads[0]["run_id"] == sink.payloads[1]["run_id"]
     assert len(ids) == 2
 
 
 def test_run_id_env_override(monkeypatch):
     monkeypatch.setenv("CRYSTALIA_PROGRESS_RUN_ID", "viz-run-42")
     sink = FakeSink()
-    clock = FakeClock()
-    emitter = ProgressEmitter(sink, clock)
-    emitter.tick("md5", "file", total=10, done=1)
-    assert sink.ticks[0].run_id == "viz-run-42"
-
-
-def test_end_sends_tick_even_when_throttle_would_drop_it():
-    sink = FakeSink()
-    clock = FakeClock()
-    emitter = ProgressEmitter(sink, clock, count_step=1_000_000, time_step=1e9)
-    emitter.tick("md5", "file", total=1000, done=1)
-    emitter.end("md5", "file", total=1000, done=2)
-    assert sink.ticks[-1].end is True
-    assert sink.ticks[-1].done == 2
+    emitter = ProgressEmitter(sink, FakeClock())
+    emitter.send(MethodTick("md5", "files", total=10, done=1))
+    assert sink.payloads[0]["run_id"] == "viz-run-42"
 
 
 def test_socket_sink_delivers_one_payload_per_send():
@@ -120,7 +171,7 @@ def test_socket_sink_delivers_one_payload_per_send():
         listener.settimeout(1.0)
         try:
             sink = SocketSink(sock_path)
-            sink.send(ProgressTick("r", 1, "md5", "file", 10, 5))
+            sink.send({"run_id": "r", "pid": 1, "event": "method", "method_id": "md5", "done": 5})
             data, _ = listener.recvfrom(4096)
             payload = json.loads(data)
             assert payload["method_id"] == "md5"
@@ -133,8 +184,8 @@ def test_socket_sink_with_no_listener_logs_once_and_does_not_raise():
     with tempfile.TemporaryDirectory() as tmp, structlog.testing.capture_logs() as logs:
         sock_path = str(Path(tmp) / "nobody-home.sock")
         sink = SocketSink(sock_path)
-        sink.send(ProgressTick("r", 1, "md5", "file", 10, 5))
-        sink.send(ProgressTick("r", 1, "md5", "file", 10, 6))
+        sink.send({"run_id": "r", "pid": 1, "event": "run_end"})
+        sink.send({"run_id": "r", "pid": 1, "event": "run_end"})
     warnings = [log for log in logs if log.get("event") == "progress_send_failed"]
     assert len(warnings) == 1
 
@@ -157,27 +208,40 @@ def test_resolve_sink_prefers_cli_path_then_env(
         monkeypatch.setenv("CRYSTALIA_PROGRESS_SOCKET", str(Path(short_dir) / env_sock_name))
         cli_path = str(Path(short_dir) / cli_sock_name) if cli_sock_name else None
         sink = resolve_sink(cli_path)
+        assert sink is not None
 
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         listener.bind(str(Path(short_dir) / expected_sock_name))
         listener.settimeout(1.0)
         try:
-            sink.send(ProgressTick("r", 1, "md5", "file", 10, 5))
+            sink.send({"run_id": "r", "pid": 1, "done": 5})
             data, _ = listener.recvfrom(4096)
             assert json.loads(data)["done"] == 5
         finally:
             listener.close()
 
 
-def test_resolve_sink_falls_back_to_stdout(monkeypatch):
+def test_resolve_sink_with_no_socket_and_no_json_mode_returns_none(monkeypatch):
     monkeypatch.delenv("CRYSTALIA_PROGRESS_SOCKET", raising=False)
-    sink = resolve_sink(None)
+    assert resolve_sink(None) is None
+    assert resolve_sink(None, json_mode=False) is None
+
+
+def test_resolve_sink_json_mode_returns_stdout_sink(monkeypatch):
+    monkeypatch.delenv("CRYSTALIA_PROGRESS_SOCKET", raising=False)
+    sink = resolve_sink(None, json_mode=True)
     assert isinstance(sink, StdoutSink)
+
+
+def test_resolve_sink_socket_wins_over_json_mode(monkeypatch):
+    monkeypatch.delenv("CRYSTALIA_PROGRESS_SOCKET", raising=False)
+    sink = resolve_sink("/tmp/some.sock", json_mode=True)
+    assert isinstance(sink, SocketSink)
 
 
 def test_stdout_sink_writes_one_parseable_json_line(capsys):
     sink = StdoutSink()
-    sink.send(ProgressTick("r", 1, "md5", "file", 10, 5))
+    sink.send({"run_id": "r", "pid": 1, "done": 5})
     out = capsys.readouterr().out
     lines = [line for line in out.splitlines() if line]
     assert len(lines) == 1

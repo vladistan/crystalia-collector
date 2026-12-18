@@ -5,6 +5,7 @@ import os
 import platform
 import socket
 import tempfile
+import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable
@@ -23,7 +24,14 @@ from crystalia_collector.method.generic import GenericMethod
 from crystalia_collector.method.glimpse import GlimpseBase
 from crystalia_collector.method.glimpse_dir import GlimpseDirBase
 from crystalia_collector.monitoring import init_monitoring, trace_context
-from crystalia_collector.progress import WorkTick
+from crystalia_collector.progress import (
+    CombineTick,
+    MethodTick,
+    ProgressTick,
+    RunEndTick,
+    RunStartTick,
+    StartupTick,
+)
 from crystalia_collector.s3_iface import S3Object, compute_s3_checksum, list_files_in_s3_prefix
 from crystalia_collector.source import FileObject, detect_source
 from crystalia_collector.util import human_readable_size, process_file, stream_offsets, write_task_file
@@ -258,6 +266,7 @@ def list_dir(
     method_id: str,
     task_dir: Path | None,
     exclude: list[str] | None = None,
+    listing: list[FileObject] | None = None,
 ) -> tuple[int, int]:
     method = method_by_id(method_id)
 
@@ -275,7 +284,8 @@ def list_dir(
     small_files: list[FileObject] = []
     dir_counts: dict[str, int] = defaultdict(int)
 
-    for file_obj in source.list_files(prefix, exclude):
+    files_iter = listing if listing is not None else source.list_files(prefix, exclude)
+    for file_obj in files_iter:
         log.info(
             "file_found",
             uri=file_obj.uri,
@@ -472,6 +482,7 @@ def combine_descriptors(
     fmt: str,
     descriptors: list[Descriptor] | None = None,
     provenance: Iterable[object] | None = None,
+    callback: Callable[[ProgressTick], None] | None = None,
 ) -> None:
     # local imports: defer the heavy RDF stack (rdflib + linkml_runtime) until
     # turtle output is actually requested, keeping CLI startup fast.
@@ -481,7 +492,14 @@ def combine_descriptors(
         from crystalia_collector.rdf import rdf_from_model
 
     sorted_items = sorted(items, key=lambda item: str(item.id))
+    descriptors = descriptors or []
+    provenance_nodes = list(provenance) if provenance is not None else []
     log.info("combining_descriptors", num_items=len(items), output=str(output_path), fmt=fmt)
+
+    total = len(sorted_items) + len(descriptors) + len(provenance_nodes)
+    done = 0
+    if callback:
+        callback(CombineTick(total, done))
 
     if fmt == "turtle":
         combined = Graph()
@@ -493,6 +511,9 @@ def combine_descriptors(
                     combined.bind(prefix, ns)
                 for triple in g:
                     combined.add(triple)
+                done += 1
+                if callback:
+                    callback(CombineTick(total, done))
         if descriptors:
             by_id = {str(d.id): d for d in descriptors}
 
@@ -509,13 +530,19 @@ def combine_descriptors(
                         combined.bind(prefix, ns)
                     for triple in g:
                         combined.add(triple)
+                    done += 1
+                    if callback:
+                        callback(CombineTick(total, done))
         with sentry_sdk.start_span(op="rdf_provenance", name="rdf_provenance"):
-            for node in provenance or []:
+            for node in provenance_nodes:
                 g = rdf_from_model(node)
                 for prefix, ns in g.namespaces():
                     combined.bind(prefix, ns)
                 for triple in g:
                     combined.add(triple)
+                done += 1
+                if callback:
+                    callback(CombineTick(total, done))
         with sentry_sdk.start_span(op="rdf_serialize", name="turtle") as span:
             serialized = combined.serialize(format="turtle")
         with sentry_sdk.start_span(op="write_output", name=str(output_path)) as span:
@@ -526,9 +553,15 @@ def combine_descriptors(
             for item in sorted_items:
                 for desc_id in item.hasDescriptor:
                     f.write(f"{item.id}  {desc_id}\n")
+                done += 1
+                if callback:
+                    callback(CombineTick(total, done))
     else:
         msg = f"Unsupported format: {fmt}"
         raise ValueError(msg)
+
+    if callback:
+        callback(CombineTick(total, done, end=True))
 
     log.info("combine_complete", num_items=len(sorted_items), output=str(output_path))
 
@@ -545,14 +578,15 @@ def _run_md5_pipeline(
     prefix: str,
     method_id: str,
     workers: int,
-    progress_callback: Callable[[WorkTick], None] | None,
+    progress_callback: Callable[[ProgressTick], None] | None,
     exclude: list[str] | None = None,
+    listing: list[FileObject] | None = None,
 ) -> tuple[dict[str, Descriptor], list[Descriptor], list[str], int, int, list[str]]:
     method = method_by_id(method_id)
-    item_kind = "chunk" if method.needs_offsets else "file"
+    unit = "chunks" if method.needs_offsets else "files"
     with tempfile.TemporaryDirectory() as temp_dir:
         task_dir_path = Path(temp_dir)
-        num_files, _total_size = list_dir(prefix, method_id, task_dir_path, exclude)
+        num_files, _total_size = list_dir(prefix, method_id, task_dir_path, exclude, listing=listing)
 
         task_files = sorted(task_dir_path.glob("task_*"))
         log.info("tasks_generated", num_tasks=len(task_files), num_files=num_files)
@@ -564,6 +598,9 @@ def _run_md5_pipeline(
         failed = 0
         failed_lines: list[str] = []
         done = 0
+
+        if progress_callback:
+            progress_callback(MethodTick(method_id, unit, total, done))
 
         if task_files:
             with ProcessPoolExecutor(max_workers=workers) as executor:
@@ -592,10 +629,10 @@ def _run_md5_pipeline(
                         span.finish()
                     done += lines_per_task[tf_path]
                     if progress_callback:
-                        progress_callback(WorkTick(method_id, item_kind, total, done))
+                        progress_callback(MethodTick(method_id, unit, total, done))
 
         if progress_callback:
-            progress_callback(WorkTick(method_id, item_kind, total, done, end=True))
+            progress_callback(MethodTick(method_id, unit, total, done, end=True))
 
         by_uri: dict[str, list[Descriptor]] = defaultdict(list)
         for uri, descriptor in all_results:
@@ -867,6 +904,33 @@ def _build_file_items(
     return items, relpath_descriptors
 
 
+def _list_source_once(
+    prefix: str,
+    exclude: list[str] | None,
+    progress_callback: Callable[[ProgressTick], None] | None,
+    monotonic: Callable[[], float],
+    time_step: float = 0.25,
+) -> list[FileObject]:
+    """List `prefix` once, sending `StartupTick`s about every `time_step` seconds."""
+    source = detect_source(prefix)
+    listing: list[FileObject] = []
+    files_found = 0
+    bytes_found = 0
+    last_emit = monotonic()
+    for file_obj in source.list_files(prefix, exclude):
+        listing.append(file_obj)
+        files_found += 1
+        bytes_found += file_obj.size
+        if progress_callback:
+            now = monotonic()
+            if now - last_emit >= time_step:
+                progress_callback(StartupTick(files_found, bytes_found))
+                last_emit = now
+    if progress_callback:
+        progress_callback(StartupTick(files_found, bytes_found, done=True))
+    return listing
+
+
 def run_pipeline(
     prefix: str,
     method_ids: list[str],
@@ -874,7 +938,7 @@ def run_pipeline(
     workers: int,
     fmt: str,
     verbose: bool = False,
-    progress_callback: Callable[[WorkTick], None] | None = None,
+    progress_callback: Callable[[ProgressTick], None] | None = None,
     item_id_factory: ItemIdFactory | None = None,
     partials_dir: Path | None = None,
     clock: Callable[[], datetime] | None = None,
@@ -889,6 +953,9 @@ def run_pipeline(
     now = clock or (lambda: datetime.now(UTC))
     started = now()
 
+    if progress_callback:
+        progress_callback(RunStartTick(methods=method_ids, phases=["startup", *method_ids, "combine"]))
+
     # Collect descriptors per file URI across all methods
     merged_files: dict[str, list[Descriptor]] = defaultdict(list)
     merged_dirs: dict[str, list[Descriptor]] = defaultdict(list)
@@ -898,130 +965,147 @@ def run_pipeline(
     total_failed_lines: list[str] = []
     methods: list[Method] = [mint_method(mid, method_by_id(mid).parameters()) for mid in method_ids]
 
-    # A glimpse-dir pass already stats and mints its paired file method's descriptors
-    # (scan_with_dirs). When that paired id also appears standalone in method_ids,
-    # reuse those descriptors instead of re-stat'ing the same files a second time.
-    glimpse_file_cache: dict[str, dict[str, list[Descriptor]]] = {}
+    status = "failed"
+    try:
+        listing = _list_source_once(prefix, exclude, progress_callback, time.monotonic)
 
-    # Process glimpse-dir methods before their paired standalone file methods,
-    # regardless of the order the caller listed them in, so the cache above is
-    # always populated by the time a paired file method is reached.
-    scan_order = sorted(method_ids, key=lambda mid: not isinstance(method_by_id(mid), GlimpseDirBase))
+        # A glimpse-dir pass already stats and mints its paired file method's descriptors
+        # (scan_with_dirs). When that paired id also appears standalone in method_ids,
+        # reuse those descriptors instead of re-stat'ing the same files a second time.
+        glimpse_file_cache: dict[str, dict[str, list[Descriptor]]] = {}
 
-    for method_id in scan_order:
-        with sentry_sdk.start_span(op="method", name=method_id) as method_span:
-            method_span.set_tag("method", method_id)
-            method = method_by_id(method_id)
+        # Process glimpse-dir methods before their paired standalone file methods,
+        # regardless of the order the caller listed them in, so the cache above is
+        # always populated by the time a paired file method is reached.
+        scan_order = sorted(method_ids, key=lambda mid: not isinstance(method_by_id(mid), GlimpseDirBase))
 
-            if isinstance(method, GlimpseDirBase):
-                file_descs, dir_descs, extras = _collect_glimpse_dir(prefix, method, exclude)
-                for uri, descs in file_descs.items():
-                    merged_files[uri].extend(descs)
-                for uri, descs in dir_descs.items():
-                    merged_dirs[uri].extend(descs)
-                all_descriptors.extend(extras)
-                total_succeeded += len(file_descs)
-                glimpse_file_cache[method.paired_file_method_id] = file_descs
-            elif isinstance(method, GlimpseBase):
-                cached = glimpse_file_cache.get(method_id)
-                if cached is not None:
-                    by_uri = cached
-                else:
-                    by_uri, extras = _collect_glimpse(prefix, method, exclude)
+        for method_id in scan_order:
+            with sentry_sdk.start_span(op="method", name=method_id) as method_span:
+                method_span.set_tag("method", method_id)
+                method = method_by_id(method_id)
+
+                if isinstance(method, GlimpseDirBase):
+                    file_descs, dir_descs, extras = _collect_glimpse_dir(prefix, method, exclude)
+                    for uri, descs in file_descs.items():
+                        merged_files[uri].extend(descs)
+                    for uri, descs in dir_descs.items():
+                        merged_dirs[uri].extend(descs)
                     all_descriptors.extend(extras)
-                for uri, descs in by_uri.items():
-                    merged_files[uri].extend(descs)
-                total_succeeded += len(by_uri)
-            elif isinstance(method, BookendDirBase):
-                file_descs, dir_descs, extras = _collect_bookend_dir(prefix, method, exclude)
-                for uri, descs in file_descs.items():
-                    merged_files[uri].extend(descs)
-                for uri, descs in dir_descs.items():
-                    merged_dirs[uri].extend(descs)
-                all_descriptors.extend(extras)
-                total_succeeded += len(file_descs)
-            elif isinstance(method, BookendBase):
-                by_uri, extras = _collect_bookend(prefix, method, exclude)
-                for uri, descs in by_uri.items():
-                    merged_files[uri].extend(descs)
-                all_descriptors.extend(extras)
-                total_succeeded += len(by_uri)
-            else:
-                top_by_uri, extras, _uris, succeeded, failed, failed_lines = _run_md5_pipeline(
-                    prefix,
-                    method_id,
-                    workers,
-                    progress_callback,
-                    exclude,
-                )
-                for uri, desc in top_by_uri.items():
-                    merged_files[uri].append(desc)
-                all_descriptors.extend(extras)
-                total_succeeded += succeeded
-                total_failed += failed
-                total_failed_lines.extend(failed_lines)
+                    total_succeeded += len(file_descs)
+                    glimpse_file_cache[method.paired_file_method_id] = file_descs
+                elif isinstance(method, GlimpseBase):
+                    cached = glimpse_file_cache.get(method_id)
+                    if cached is not None:
+                        by_uri = cached
+                    else:
+                        by_uri, extras = _collect_glimpse(prefix, method, exclude)
+                        all_descriptors.extend(extras)
+                    for uri, descs in by_uri.items():
+                        merged_files[uri].extend(descs)
+                    total_succeeded += len(by_uri)
+                elif isinstance(method, BookendDirBase):
+                    file_descs, dir_descs, extras = _collect_bookend_dir(prefix, method, exclude)
+                    for uri, descs in file_descs.items():
+                        merged_files[uri].extend(descs)
+                    for uri, descs in dir_descs.items():
+                        merged_dirs[uri].extend(descs)
+                    all_descriptors.extend(extras)
+                    total_succeeded += len(file_descs)
+                elif isinstance(method, BookendBase):
+                    by_uri, extras = _collect_bookend(prefix, method, exclude)
+                    for uri, descs in by_uri.items():
+                        merged_files[uri].extend(descs)
+                    all_descriptors.extend(extras)
+                    total_succeeded += len(by_uri)
+                else:
+                    top_by_uri, extras, _uris, succeeded, failed, failed_lines = _run_md5_pipeline(
+                        prefix,
+                        method_id,
+                        workers,
+                        progress_callback,
+                        exclude,
+                        listing=listing,
+                    )
+                    for uri, desc in top_by_uri.items():
+                        merged_files[uri].append(desc)
+                    all_descriptors.extend(extras)
+                    total_succeeded += succeeded
+                    total_failed += failed
+                    total_failed_lines.extend(failed_lines)
 
-    if total_failed > 0:
-        if partials_dir:
-            write_partials_manifest(partials_dir, output_path, total_failed_lines, all_descriptors)
-        msg = f"{total_failed} of {total_succeeded + total_failed} tasks failed; harvest incomplete"
-        raise HarvestIncompleteError(msg)
+        if total_failed > 0:
+            if partials_dir:
+                write_partials_manifest(partials_dir, output_path, total_failed_lines, all_descriptors)
+            msg = f"{total_failed} of {total_succeeded + total_failed} tasks failed; harvest incomplete"
+            raise HarvestIncompleteError(msg)
 
-    # Build directory Items first so file Items can reference them via isPartOf
-    with sentry_sdk.start_span(op="build_items", name="build_items"):
-        relpath_fallbacks = [0]
-        _ensure_directory_chain(merged_dirs, merged_files, prefix)
-        dir_items, dir_item_ids, dir_relpath_descriptors = _build_directory_items(
-            merged_dirs,
-            id_factory,
-            prefix,
-            relpath_fallbacks,
-        )
-        file_items, relpath_descriptors = _build_file_items(
-            merged_files,
-            dir_item_ids,
-            prefix,
-            id_factory,
-            relpath_fallbacks,
-        )
-        items = dir_items + file_items
-        all_descriptors.extend(dir_relpath_descriptors)
-        all_descriptors.extend(relpath_descriptors)
-        roots = [item for item in items if item.isPartOf is None]
-        location = mint_storage_location(_location_uri(source_root or prefix))
-        for root_item in roots:
-            root_item.atLocation = location.id
-        host, agents, associations = _survey_agents(methods)
-        survey = record_survey(
-            started,
-            now(),
-            methods,
-            roots,
-            agents=agents,
-            associations=associations,
-            host=host,
-            runtime_platform=f"Python {platform.python_version()}",
-            **invocation_provenance("run", methods=method_ids, workers=workers, format=fmt, exclude=exclude or []),
-        )
-        catalog = mint_catalog(survey, roots, item_count=len(items), descriptor_count=len(all_descriptors))
-
-    tmp_output = output_path.with_name(output_path.name + ".tmp")
-    with sentry_sdk.start_span(op="combine", name=fmt):
-        try:
-            combine_descriptors(
-                items,
-                tmp_output,
-                fmt,
-                all_descriptors,
-                [*methods, survey, catalog, host, location, *agents, *associations],
+        # Build directory Items first so file Items can reference them via isPartOf
+        with sentry_sdk.start_span(op="build_items", name="build_items"):
+            relpath_fallbacks = [0]
+            _ensure_directory_chain(merged_dirs, merged_files, prefix)
+            dir_items, dir_item_ids, dir_relpath_descriptors = _build_directory_items(
+                merged_dirs,
+                id_factory,
+                prefix,
+                relpath_fallbacks,
             )
-        except Exception:
-            tmp_output.unlink(missing_ok=True)
-            raise
-        os.replace(tmp_output, output_path)
+            file_items, relpath_descriptors = _build_file_items(
+                merged_files,
+                dir_item_ids,
+                prefix,
+                id_factory,
+                relpath_fallbacks,
+            )
+            items = dir_items + file_items
+            all_descriptors.extend(dir_relpath_descriptors)
+            all_descriptors.extend(relpath_descriptors)
+            roots = [item for item in items if item.isPartOf is None]
+            location = mint_storage_location(_location_uri(source_root or prefix))
+            for root_item in roots:
+                root_item.atLocation = location.id
+            host, agents, associations = _survey_agents(methods)
+            survey = record_survey(
+                started,
+                now(),
+                methods,
+                roots,
+                agents=agents,
+                associations=associations,
+                host=host,
+                runtime_platform=f"Python {platform.python_version()}",
+                **invocation_provenance("run", methods=method_ids, workers=workers, format=fmt, exclude=exclude or []),
+            )
+            catalog = mint_catalog(survey, roots, item_count=len(items), descriptor_count=len(all_descriptors))
 
-    if relpath_fallbacks[0]:
-        log.warning("relpath_fallback_total", count=relpath_fallbacks[0], prefix=prefix)
+        tmp_output = output_path.with_name(output_path.name + ".tmp")
+        with sentry_sdk.start_span(op="combine", name=fmt):
+            try:
+                combine_descriptors(
+                    items,
+                    tmp_output,
+                    fmt,
+                    all_descriptors,
+                    [*methods, survey, catalog, host, location, *agents, *associations],
+                    callback=progress_callback,
+                )
+            except Exception:
+                tmp_output.unlink(missing_ok=True)
+                raise
+            os.replace(tmp_output, output_path)
+
+        if relpath_fallbacks[0]:
+            log.warning("relpath_fallback_total", count=relpath_fallbacks[0], prefix=prefix)
+
+        status = "ok"
+    except KeyboardInterrupt:
+        status = "cancelled"
+        raise
+    except Exception:
+        status = "failed"
+        raise
+    finally:
+        if progress_callback:
+            progress_callback(RunEndTick(status, total_succeeded, total_failed))
 
     total = total_succeeded + total_failed
     log.info("pipeline_complete", total=total, succeeded=total_succeeded, failed=total_failed)

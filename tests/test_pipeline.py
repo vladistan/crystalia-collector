@@ -5,6 +5,7 @@ import pytest
 from rdflib import RDF, Graph, URIRef
 from rdflib.namespace import DCTERMS
 
+from crystalia_collector.progress import CombineTick, MethodTick, RunEndTick, RunStartTick, StartupTick
 from crystalia_collector.work import HarvestIncompleteError, RunResult, run_pipeline
 
 CRYS_NS = "https://w3id.org/crystalia/"
@@ -172,24 +173,54 @@ def collect_ticks(tmp_path, two_file_tree):
 
 def test_run_pipeline_md5_ticks_count_files(collect_ticks):
     ticks = collect_ticks("md5")
+    method_ticks = [t for t in ticks if isinstance(t, MethodTick)]
 
-    assert {t.item_kind for t in ticks} == {"file"}
-    assert {t.total for t in ticks} == {2}
-    assert ticks[-2].done == 2
+    assert {t.unit for t in method_ticks} == {"files"}
+    assert {t.total for t in method_ticks} == {2}
+    assert method_ticks[-1].done == 2
 
 
 def test_run_pipeline_md5_8gb_ticks_count_chunks(collect_ticks):
     ticks = collect_ticks("md5-8gb")
+    method_ticks = [t for t in ticks if isinstance(t, MethodTick)]
 
-    assert {t.item_kind for t in ticks} == {"chunk"}
-    assert ticks[-1].done == ticks[-1].total >= 2
+    assert {t.unit for t in method_ticks} == {"chunks"}
+    assert method_ticks[-1].done == method_ticks[-1].total >= 2
 
 
 def test_run_pipeline_md5_stream_ends_once_after_last_progress_tick(collect_ticks):
     ticks = collect_ticks("md5")
+    method_ticks = [t for t in ticks if isinstance(t, MethodTick)]
 
-    assert [t.end for t in ticks].count(True) == 1
-    assert ticks[-1].end
+    assert [t.end for t in method_ticks].count(True) == 1
+    assert method_ticks[-1].end
+
+
+def test_run_pipeline_sends_run_start_and_run_end(collect_ticks):
+    ticks = collect_ticks("md5")
+
+    assert isinstance(ticks[0], RunStartTick)
+    assert ticks[0].methods == ["md5"]
+    assert ticks[0].phases == ["startup", "md5", "combine"]
+    assert isinstance(ticks[-1], RunEndTick)
+    assert ticks[-1].status == "ok"
+    assert ticks[-1].succeeded == 2
+    assert ticks[-1].failed == 0
+
+
+def test_run_pipeline_sends_startup_and_combine_ticks(collect_ticks):
+    ticks = collect_ticks("md5")
+
+    startup_ticks = [t for t in ticks if isinstance(t, StartupTick)]
+    assert startup_ticks
+    assert startup_ticks[-1].done is True
+    assert startup_ticks[-1].files_found == 2
+
+    combine_ticks = [t for t in ticks if isinstance(t, CombineTick)]
+    assert combine_ticks
+    assert combine_ticks[0].done == 0
+    assert combine_ticks[-1].end is True
+    assert combine_ticks[-1].done == combine_ticks[-1].total
 
 
 def test_run_pipeline_failed_task_file_still_reaches_total(tmp_path, two_file_tree):
@@ -208,8 +239,12 @@ def test_run_pipeline_failed_task_file_still_reaches_total(tmp_path, two_file_tr
             progress_callback=ticks.append,
         )
 
-    assert ticks[-2].done == ticks[-2].total == 2
-    assert ticks[-1].end
+    method_ticks = [t for t in ticks if isinstance(t, MethodTick)]
+    assert method_ticks[-1].done == method_ticks[-1].total == 2
+    assert method_ticks[-1].end
+
+    run_end_ticks = [t for t in ticks if isinstance(t, RunEndTick)]
+    assert run_end_ticks[-1].status == "failed"
 
 
 def test_run_pipeline_md5_produces_descriptors(tmp_path):

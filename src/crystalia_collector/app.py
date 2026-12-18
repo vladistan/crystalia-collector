@@ -11,7 +11,7 @@ import typer
 
 from crystalia_collector.config import get_settings
 from crystalia_collector.monitoring import cli_transaction, configure_logging, init_monitoring, mark_active_span_failed
-from crystalia_collector.progress import ProgressEmitter, WorkTick, resolve_sink
+from crystalia_collector.progress import MethodTick, ProgressEmitter, resolve_sink
 from crystalia_collector.source import detect_source
 from crystalia_collector.util import human_readable_size
 from crystalia_collector.work import (
@@ -176,9 +176,13 @@ def run(
         str | None,
         typer.Option(
             "--progress-socket",
-            help="Unix datagram socket for progress ticks; else $CRYSTALIA_PROGRESS_SOCKET",
+            help="Unix datagram socket for progress events; else $CRYSTALIA_PROGRESS_SOCKET",
         ),
     ] = None,
+    progress_json: Annotated[
+        bool,
+        typer.Option("--progress-json", help="Write progress events as JSON lines to stdout"),
+    ] = False,
 ) -> None:
     """Run the full pipeline: list, process, and combine files into a catalog."""
     if source.startswith("s3://"):
@@ -193,33 +197,13 @@ def run(
         txn.set_tag("workers", workers)
         txn.set_tag("format", fmt)
         txn.set_tag("output", str(output))
+        sink = resolve_sink(progress_socket, progress_json)
         try:
-            # local imports: lazy-load the optional rich progress UI so it is only
-            # imported when the run command needs it.
-            from rich.console import Console
-            from rich.progress import Progress, SpinnerColumn, TextColumn
-
-            console = Console(stderr=True)
-
-            with Progress(
-                SpinnerColumn(),
-                TextColumn("[progress.description]{task.description}"),
-                TextColumn("{task.completed} files"),
-                console=console,
-                transient=True,
-            ) as progress:
-                task_id = progress.add_task("Processing...", total=None)
-
-                emitter = ProgressEmitter(resolve_sink(progress_socket), time.monotonic)
-                last_done: dict[tuple[str, str], int] = {}
-
-                def update_progress(tick: WorkTick) -> None:
-                    key = (tick.method_id, tick.item_kind)
-                    progress.update(task_id, advance=tick.done - last_done.get(key, 0))
-                    last_done[key] = tick.done
-                    send = emitter.end if tick.end else emitter.tick
-                    send(tick.method_id, tick.item_kind, tick.total, tick.done)
-
+            if sink is not None:
+                # A sink is active: run_pipeline emits the full event stream to it.
+                # No spinner, since its stderr output would interleave with a
+                # --progress-json stdout stream.
+                emitter = ProgressEmitter(sink, time.monotonic)
                 result = run_pipeline(
                     source,
                     method_ids,
@@ -227,12 +211,49 @@ def run(
                     workers,
                     fmt,
                     verbose=verbose,
-                    progress_callback=update_progress,
+                    progress_callback=emitter.send,
                     partials_dir=partials_dir,
                     exclude=exclude,
                 )
+            else:
+                # local imports: lazy-load the optional rich progress UI so it is only
+                # imported when no sink is active.
+                from rich.console import Console
+                from rich.progress import Progress, SpinnerColumn, TextColumn
 
-            typer.echo(f"Processed {result.succeeded} files, {result.failed} failed, output: {output}")
+                console = Console(stderr=True)
+
+                with Progress(
+                    SpinnerColumn(),
+                    TextColumn("[progress.description]{task.description}"),
+                    TextColumn("{task.completed} files"),
+                    console=console,
+                    transient=True,
+                ) as progress:
+                    task_id = progress.add_task("Processing...", total=None)
+                    last_done: dict[str, int] = {}
+
+                    def update_progress(tick: object) -> None:
+                        if isinstance(tick, MethodTick):
+                            progress.update(task_id, advance=tick.done - last_done.get(tick.method_id, 0))
+                            last_done[tick.method_id] = tick.done
+
+                    result = run_pipeline(
+                        source,
+                        method_ids,
+                        output,
+                        workers,
+                        fmt,
+                        verbose=verbose,
+                        progress_callback=update_progress,
+                        partials_dir=partials_dir,
+                        exclude=exclude,
+                    )
+
+            if sink is None:
+                # With a sink active, run_end already conveys completion; keep
+                # stdout to JSON lines only and stderr free of the spinner.
+                typer.echo(f"Processed {result.succeeded} files, {result.failed} failed, output: {output}")
         except Exception as exc:
             log.error("run_failed", error=str(exc))
             mark_active_span_failed()

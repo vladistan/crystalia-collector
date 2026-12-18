@@ -1,4 +1,10 @@
-"""Throttled machine-readable progress ticks over a Unix datagram socket or stdout."""
+"""Throttled machine-readable progress events over a Unix datagram socket or stdout.
+
+A run sends five event types in order: `run_start`, `phase` (startup), `method`
+(one stream per method_id), `phase` (combine), `run_end`. Every payload carries
+`run_id` and `pid`; `ProgressEmitter` adds those before handing a payload to a
+`Sink`.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +14,7 @@ import socket
 import sys
 import uuid
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Protocol
 
 import structlog
@@ -17,31 +23,56 @@ log = structlog.get_logger()
 
 
 @dataclass(frozen=True)
-class ProgressTick:
-    """One progress payload: a point-in-time count for one method/item-kind stream."""
+class RunStartTick:
+    """First event of a run: the methods it will execute and its phase order."""
 
-    run_id: str
-    pid: int
+    methods: list[str]
+    phases: list[str]
+
+
+@dataclass(frozen=True)
+class StartupTick:
+    """Progress of the one-time source listing; `done` marks the final event."""
+
+    files_found: int
+    bytes_found: int
+    done: bool = False
+
+
+@dataclass(frozen=True)
+class MethodTick:
+    """One point in a method's progress stream. `unit` is `files` or `chunks`."""
+
     method_id: str
-    item_kind: str
+    unit: str
     total: int
     done: int
     end: bool = False
 
 
 @dataclass(frozen=True)
-class WorkTick:
-    """A progress count from a scan loop, before the emitter adds run_id and pid."""
+class CombineTick:
+    """One point in the catalog-combine phase stream."""
 
-    method_id: str
-    item_kind: str
     total: int
     done: int
     end: bool = False
 
 
+@dataclass(frozen=True)
+class RunEndTick:
+    """Last event of a run. `status` is `ok`, `failed` or `cancelled`."""
+
+    status: str
+    succeeded: int
+    failed: int
+
+
+ProgressTick = RunStartTick | StartupTick | MethodTick | CombineTick | RunEndTick
+
+
 class Sink(Protocol):
-    def send(self, tick: ProgressTick) -> None: ...
+    def send(self, payload: dict[str, object]) -> None: ...
 
 
 class SocketSink:
@@ -52,10 +83,10 @@ class SocketSink:
         self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self._warned = False
 
-    def send(self, tick: ProgressTick) -> None:
-        payload = json.dumps(asdict(tick)).encode()
+    def send(self, payload: dict[str, object]) -> None:
+        data = json.dumps(payload).encode()
         try:
-            self._sock.sendto(payload, self._path)
+            self._sock.sendto(data, self._path)
         except OSError:
             if not self._warned:
                 log.warning("progress_send_failed", path=self._path)
@@ -63,24 +94,29 @@ class SocketSink:
 
 
 class StdoutSink:
-    """Debug fallback: one JSON line per tick on stdout."""
+    """One JSON line per event on stdout, selected by `--progress-json`."""
 
-    def send(self, tick: ProgressTick) -> None:
-        sys.stdout.write(json.dumps(asdict(tick)) + "\n")
+    def send(self, payload: dict[str, object]) -> None:
+        sys.stdout.write(json.dumps(payload) + "\n")
         sys.stdout.flush()
 
 
-def resolve_sink(cli_path: str | None) -> Sink:
-    """CLI path, then `CRYSTALIA_PROGRESS_SOCKET`, else stdout JSON lines."""
+def resolve_sink(cli_path: str | None, json_mode: bool = False) -> Sink | None:
+    """CLI path, then `CRYSTALIA_PROGRESS_SOCKET`, then stdout if `json_mode`, else no sink."""
     path = cli_path or os.environ.get("CRYSTALIA_PROGRESS_SOCKET")
-    return SocketSink(path) if path else StdoutSink()
+    if path:
+        return SocketSink(path)
+    if json_mode:
+        return StdoutSink()
+    return None
 
 
 class ProgressEmitter:
-    """Throttles per-(method_id, item_kind) stream ticks to a sink.
+    """Adds `run_id`/`pid` to each tick and throttles per-stream sends to a sink.
 
-    Emits at most every `count_step` items or `time_step` seconds, always at
-    `done == total`, and at `end()` regardless of the throttle.
+    A `method` or `phase` stream emits at most every `count_step` items or
+    `time_step` seconds, always at `done == total`, and always for an `end`
+    event. `run_start` and `run_end` always go out.
     """
 
     def __init__(
@@ -98,19 +134,77 @@ class ProgressEmitter:
         self._pid = os.getpid()
         self._streams: dict[tuple[str, str], tuple[int, float]] = {}
 
-    def tick(self, method_id: str, item_kind: str, total: int, done: int) -> None:
-        key = (method_id, item_kind)
-        now = self._clock()
-        last = self._streams.get(key)
-        emit = last is None or done - last[0] >= self._count_step or now - last[1] >= self._time_step or done >= total
-        if emit:
-            self._streams[key] = (done, now)
-            self._sink.send(
-                ProgressTick(self._run_id, self._pid, method_id, item_kind, total, done),
+    def send(self, tick: ProgressTick) -> None:
+        """Dispatch one tick to its event payload, applying that stream's throttle."""
+        if isinstance(tick, RunStartTick):
+            self._raw({"event": "run_start", "methods": tick.methods, "phases": tick.phases})
+        elif isinstance(tick, RunEndTick):
+            self._raw({"event": "run_end", "status": tick.status, "succeeded": tick.succeeded, "failed": tick.failed})
+        elif isinstance(tick, StartupTick):
+            self._stream(
+                ("phase", "startup"),
+                force=tick.done,
+                payload={
+                    "event": "phase",
+                    "phase": "startup",
+                    "files_found": tick.files_found,
+                    "bytes_found": tick.bytes_found,
+                    "done": tick.done,
+                },
+            )
+        elif isinstance(tick, MethodTick):
+            self._stream(
+                ("method", tick.method_id),
+                force=tick.end,
+                by_count=True,
+                total=tick.total,
+                done=tick.done,
+                payload={
+                    "event": "method",
+                    "method_id": tick.method_id,
+                    "unit": tick.unit,
+                    "total": tick.total,
+                    "done": tick.done,
+                    "end": tick.end,
+                },
+            )
+        elif isinstance(tick, CombineTick):
+            self._stream(
+                ("phase", "combine"),
+                force=tick.end,
+                by_count=True,
+                total=tick.total,
+                done=tick.done,
+                payload={
+                    "event": "phase",
+                    "phase": "combine",
+                    "total": tick.total,
+                    "done": tick.done,
+                    "end": tick.end,
+                },
             )
 
-    def end(self, method_id: str, item_kind: str, total: int, done: int) -> None:
-        """Send the terminal tick for a stream, bypassing the throttle."""
-        self._sink.send(
-            ProgressTick(self._run_id, self._pid, method_id, item_kind, total, done, end=True),
-        )
+    def _stream(
+        self,
+        key: tuple[str, str],
+        *,
+        force: bool,
+        payload: dict[str, object],
+        by_count: bool = False,
+        total: int = 0,
+        done: int = 0,
+    ) -> None:
+        now = self._clock()
+        last = self._streams.get(key)
+        if force or last is None:
+            emit = True
+        else:
+            time_due = now - last[1] >= self._time_step
+            count_due = by_count and (done - last[0] >= self._count_step or done >= total)
+            emit = time_due or count_due
+        if emit:
+            self._streams[key] = (done, now)
+            self._raw(payload)
+
+    def _raw(self, fields: dict[str, object]) -> None:
+        self._sink.send({"run_id": self._run_id, "pid": self._pid, **fields})

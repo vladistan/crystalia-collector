@@ -120,8 +120,11 @@ def test_run_progress_socket_option_delivers_ticks(tmp_path, sample_tree, progre
 
     ticks = drain()
     assert result.exit_code == 0
-    assert {t["item_kind"] for t in ticks} == {"file"}
-    assert ticks[-1]["end"] is True
+    method_ticks = [t for t in ticks if t.get("event") == "method"]
+    assert {t["unit"] for t in method_ticks} == {"files"}
+    assert method_ticks[-1]["end"] is True
+    assert ticks[0]["event"] == "run_start"
+    assert ticks[-1]["event"] == "run_end"
 
 
 def test_run_progress_socket_env_used_without_option(tmp_path, sample_tree, progress_listener, monkeypatch):
@@ -131,7 +134,7 @@ def test_run_progress_socket_env_used_without_option(tmp_path, sample_tree, prog
     result = runner.invoke(app, args)
 
     assert result.exit_code == 0
-    assert drain()[-1]["end"] is True
+    assert drain()[-1]["event"] == "run_end"
 
 
 def test_run_progress_socket_without_listener_still_writes_catalog(tmp_path, sample_tree):
@@ -143,11 +146,45 @@ def test_run_progress_socket_without_listener_still_writes_catalog(tmp_path, sam
     assert output.exists()
 
 
-def test_run_without_socket_writes_json_tick_lines_to_stdout(tmp_path, sample_tree, monkeypatch):
+def test_run_with_no_sink_writes_no_progress_json(tmp_path, sample_tree, monkeypatch):
+    # The rich spinner is transient: it clears itself from stderr on exit, so
+    # this only proves no sink means no progress JSON line, not spinner content.
     monkeypatch.delenv("CRYSTALIA_PROGRESS_SOCKET", raising=False)
     args = ["run", str(sample_tree), "--method", "md5", "-o", str(tmp_path / "c.ttl")]
     result = runner.invoke(app, args)
 
-    ticks = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{"run_id"')]
     assert result.exit_code == 0
-    assert ticks[-1]["end"] is True
+    assert '"run_id"' not in result.stdout
+
+
+def test_run_progress_socket_option_shows_no_spinner(tmp_path, sample_tree, progress_listener):
+    path, _drain = progress_listener
+    args = ["run", str(sample_tree), "--method", "md5", "-o", str(tmp_path / "c.ttl")]
+    result = runner.invoke(app, [*args, "--progress-socket", path])
+
+    assert result.exit_code == 0
+    assert result.stderr == ""
+
+
+def test_run_progress_socket_env_shows_no_spinner(tmp_path, sample_tree, progress_listener, monkeypatch):
+    path, _drain = progress_listener
+    monkeypatch.setenv("CRYSTALIA_PROGRESS_SOCKET", path)
+    args = ["run", str(sample_tree), "--method", "md5", "-o", str(tmp_path / "c.ttl")]
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == 0
+    assert result.stderr == ""
+
+
+def test_run_progress_json_writes_parseable_lines_and_no_spinner(tmp_path, sample_tree, monkeypatch):
+    monkeypatch.delenv("CRYSTALIA_PROGRESS_SOCKET", raising=False)
+    args = ["run", str(sample_tree), "--method", "md5", "-o", str(tmp_path / "c.ttl"), "--progress-json"]
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == 0
+    assert result.stderr == ""
+    lines = [line for line in result.stdout.splitlines() if '"run_id"' in line]
+    ticks = [json.loads(line) for line in lines]
+    assert ticks
+    assert ticks[0]["event"] == "run_start"
+    assert ticks[-1]["event"] == "run_end"
