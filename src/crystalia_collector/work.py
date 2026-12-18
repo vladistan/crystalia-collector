@@ -1039,6 +1039,12 @@ def run_pipeline(
                     cached = glimpse_file_cache.get(method_id)
                     if cached is not None:
                         by_uri = cached
+                        # The paired glimpse-dir pass already did this work; still open
+                        # and close this method's own stream, with no progress in between.
+                        if progress_callback:
+                            total = len(by_uri)
+                            progress_callback(MethodTick(method_id, "files", total, 0))
+                            progress_callback(MethodTick(method_id, "files", total, total, end=True))
                     else:
                         by_uri, extras = _collect_glimpse(
                             prefix,

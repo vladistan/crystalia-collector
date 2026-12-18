@@ -246,6 +246,32 @@ def test_run_pipeline_glimpse_sends_one_method_stream(tmp_path):
     assert method_ticks[-1].done == method_ticks[-1].total == 3
 
 
+def test_run_pipeline_cached_glimpse_still_opens_its_own_stream(tmp_path):
+    # glimpse-dir's pass caches glimpse's descriptors; the standalone glimpse
+    # method must still open and close its own stream, even with no new work.
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    for i in range(3):
+        (data_dir / f"f{i}.txt").write_text(f"file-{i}")
+
+    ticks = []
+    run_pipeline(
+        str(data_dir),
+        ["glimpse-dir", "glimpse"],
+        tmp_path / "catalog.ttl",
+        workers=1,
+        fmt="turtle",
+        progress_callback=ticks.append,
+    )
+
+    method_ids = {t.method_id for t in ticks if isinstance(t, MethodTick)}
+    assert method_ids == {"glimpse-dir", "glimpse"}
+    glimpse_ticks = [t for t in ticks if isinstance(t, MethodTick) and t.method_id == "glimpse"]
+    assert glimpse_ticks[0].done == 0
+    assert glimpse_ticks[-1].end
+    assert glimpse_ticks[-1].done == glimpse_ticks[-1].total == 3
+
+
 @pytest.mark.parametrize("method_id", ["bookend", "zip-cd", "zip-manifest"])
 def test_run_pipeline_bookend_family_sends_its_own_method_stream(tmp_path, method_id):
     data_dir = tmp_path / "data"
