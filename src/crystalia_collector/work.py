@@ -659,12 +659,14 @@ def _collect_glimpse(
     prefix: str,
     method: GlimpseBase,
     exclude: list[str] | None = None,
+    listing: list[FileObject] | None = None,
+    callback: Callable[[ProgressTick], None] | None = None,
 ) -> tuple[dict[str, list[Descriptor]], list[Descriptor]]:
     # local import: defers the Glimpse scanning stack until a Glimpse method runs
     from crystalia_collector.glimpse_scanner import scan_files
 
     source = detect_source(prefix)
-    results = scan_files(prefix, source, method, exclude)
+    results = scan_files(prefix, source, method, exclude, listing=listing, callback=callback)
 
     by_uri: dict[str, list[Descriptor]] = {}
     extra_descriptors: list[Descriptor] = []
@@ -679,6 +681,8 @@ def _collect_glimpse_dir(
     prefix: str,
     method: GlimpseDirBase,
     exclude: list[str] | None = None,
+    listing: list[FileObject] | None = None,
+    callback: Callable[[ProgressTick], None] | None = None,
 ) -> tuple[dict[str, list[Descriptor]], dict[str, list[Descriptor]], list[Descriptor]]:
     # local import: defers the Glimpse scanning stack until a Glimpse method runs
     from crystalia_collector.glimpse_scanner import scan_with_dirs
@@ -689,7 +693,15 @@ def _collect_glimpse_dir(
         raise ValueError(msg)
 
     source = detect_source(prefix)
-    file_results, dir_results = scan_with_dirs(prefix, source, file_method_raw, method, exclude)
+    file_results, dir_results = scan_with_dirs(
+        prefix,
+        source,
+        file_method_raw,
+        method,
+        exclude,
+        listing=listing,
+        callback=callback,
+    )
 
     file_descs: dict[str, list[Descriptor]] = {}
     dir_descs: dict[str, list[Descriptor]] = {}
@@ -712,17 +724,32 @@ def _collect_bookend(
     prefix: str,
     method: BookendBase,
     exclude: list[str] | None = None,
+    listing: list[FileObject] | None = None,
+    callback: Callable[[ProgressTick], None] | None = None,
 ) -> tuple[dict[str, list[Descriptor]], list[Descriptor]]:
+    method_id = method.id or ""
     source = detect_source(prefix)
+    file_objs = listing if listing is not None else list(source.list_files(prefix, exclude))
+    total = len(file_objs)
+    done = 0
+    if callback:
+        callback(MethodTick(method_id, "files", total, done))
+
     by_uri: dict[str, list[Descriptor]] = {}
     extra_descriptors: list[Descriptor] = []
-    for file_obj in source.list_files(prefix, exclude):
+    for file_obj in file_objs:
         result = _build_bookend_family_descriptor(file_obj, source, method)
         if result is not None:
             top, children = result
             by_uri[file_obj.uri] = [top]
             extra_descriptors.append(top)
             extra_descriptors.extend(children)
+        done += 1
+        if callback:
+            callback(MethodTick(method_id, "files", total, done))
+
+    if callback:
+        callback(MethodTick(method_id, "files", total, done, end=True))
     return by_uri, extra_descriptors
 
 
@@ -730,12 +757,21 @@ def _collect_bookend_dir(
     prefix: str,
     method: BookendDirBase,
     exclude: list[str] | None = None,
+    listing: list[FileObject] | None = None,
+    callback: Callable[[ProgressTick], None] | None = None,
 ) -> tuple[dict[str, list[Descriptor]], dict[str, list[Descriptor]], list[Descriptor]]:
     # local import: defers the bookend scanning stack until bookend-dir runs
     from crystalia_collector.bookend_scanner import scan_bookend_dirs
 
     source = detect_source(prefix)
-    file_results, dir_results = scan_bookend_dirs(prefix, source, exclude)
+    file_results, dir_results = scan_bookend_dirs(
+        prefix,
+        source,
+        exclude,
+        listing=listing,
+        callback=callback,
+        method_id=method.id or "",
+    )
 
     file_descs: dict[str, list[Descriptor]] = {}
     dir_descs: dict[str, list[Descriptor]] = {}
@@ -985,7 +1021,13 @@ def run_pipeline(
                 method = method_by_id(method_id)
 
                 if isinstance(method, GlimpseDirBase):
-                    file_descs, dir_descs, extras = _collect_glimpse_dir(prefix, method, exclude)
+                    file_descs, dir_descs, extras = _collect_glimpse_dir(
+                        prefix,
+                        method,
+                        exclude,
+                        listing=listing,
+                        callback=progress_callback,
+                    )
                     for uri, descs in file_descs.items():
                         merged_files[uri].extend(descs)
                     for uri, descs in dir_descs.items():
@@ -998,13 +1040,25 @@ def run_pipeline(
                     if cached is not None:
                         by_uri = cached
                     else:
-                        by_uri, extras = _collect_glimpse(prefix, method, exclude)
+                        by_uri, extras = _collect_glimpse(
+                            prefix,
+                            method,
+                            exclude,
+                            listing=listing,
+                            callback=progress_callback,
+                        )
                         all_descriptors.extend(extras)
                     for uri, descs in by_uri.items():
                         merged_files[uri].extend(descs)
                     total_succeeded += len(by_uri)
                 elif isinstance(method, BookendDirBase):
-                    file_descs, dir_descs, extras = _collect_bookend_dir(prefix, method, exclude)
+                    file_descs, dir_descs, extras = _collect_bookend_dir(
+                        prefix,
+                        method,
+                        exclude,
+                        listing=listing,
+                        callback=progress_callback,
+                    )
                     for uri, descs in file_descs.items():
                         merged_files[uri].extend(descs)
                     for uri, descs in dir_descs.items():
@@ -1012,7 +1066,13 @@ def run_pipeline(
                     all_descriptors.extend(extras)
                     total_succeeded += len(file_descs)
                 elif isinstance(method, BookendBase):
-                    by_uri, extras = _collect_bookend(prefix, method, exclude)
+                    by_uri, extras = _collect_bookend(
+                        prefix,
+                        method,
+                        exclude,
+                        listing=listing,
+                        callback=progress_callback,
+                    )
                     for uri, descs in by_uri.items():
                         merged_files[uri].extend(descs)
                     all_descriptors.extend(extras)

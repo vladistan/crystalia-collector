@@ -223,6 +223,80 @@ def test_run_pipeline_sends_startup_and_combine_ticks(collect_ticks):
     assert combine_ticks[-1].done == combine_ticks[-1].total
 
 
+def test_run_pipeline_glimpse_sends_one_method_stream(tmp_path):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    for i in range(3):
+        (data_dir / f"f{i}.txt").write_text(f"file-{i}")
+
+    ticks = []
+    run_pipeline(
+        str(data_dir),
+        ["glimpse"],
+        tmp_path / "catalog.ttl",
+        workers=1,
+        fmt="turtle",
+        progress_callback=ticks.append,
+    )
+
+    method_ticks = [t for t in ticks if isinstance(t, MethodTick) and t.method_id == "glimpse"]
+    assert method_ticks[0].done == 0
+    assert method_ticks[0].total == 3
+    assert method_ticks[-1].end
+    assert method_ticks[-1].done == method_ticks[-1].total == 3
+
+
+@pytest.mark.parametrize("method_id", ["bookend", "zip-cd", "zip-manifest"])
+def test_run_pipeline_bookend_family_sends_its_own_method_stream(tmp_path, method_id):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "a.txt").write_bytes(b"aaa")
+    (data_dir / "b.txt").write_bytes(b"bbb")
+
+    ticks = []
+    run_pipeline(
+        str(data_dir),
+        [method_id],
+        tmp_path / "catalog.ttl",
+        workers=1,
+        fmt="turtle",
+        progress_callback=ticks.append,
+    )
+
+    method_ticks = [t for t in ticks if isinstance(t, MethodTick) and t.method_id == method_id]
+    assert method_ticks[0].done == 0
+    assert method_ticks[0].total == 2
+    assert method_ticks[-1].end
+    assert method_ticks[-1].done == method_ticks[-1].total == 2
+
+
+@pytest.mark.parametrize("method_id", ["glimpse-dir", "bookend-dir"])
+def test_run_pipeline_dir_method_sends_one_stream_counting_files_and_dirs(tmp_path, method_id):
+    data_dir = tmp_path / "data"
+    subdir = data_dir / "subdir"
+    subdir.mkdir(parents=True)
+    (data_dir / "root.txt").write_text("root")
+    (subdir / "child.txt").write_text("child")
+
+    ticks = []
+    run_pipeline(
+        str(data_dir),
+        [method_id],
+        tmp_path / "catalog.ttl",
+        workers=1,
+        fmt="turtle",
+        progress_callback=ticks.append,
+    )
+
+    method_ticks = [t for t in ticks if isinstance(t, MethodTick) and t.method_id == method_id]
+    assert method_ticks[0].done == 0
+    assert method_ticks[0].total == 4  # 2 files + 2 dirs (data_dir, subdir)
+    assert method_ticks[-1].end
+    assert method_ticks[-1].done == method_ticks[-1].total == 4
+    # No second stream for the directory pass.
+    assert {t.method_id for t in ticks if isinstance(t, MethodTick)} == {method_id}
+
+
 def test_run_pipeline_failed_task_file_still_reaches_total(tmp_path, two_file_tree):
     ticks = []
     with (
