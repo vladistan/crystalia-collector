@@ -115,8 +115,9 @@ class ProgressEmitter:
     """Adds `run_id`/`pid` to each tick and throttles per-stream sends to a sink.
 
     A `method` or `phase` stream emits at most every `count_step` items or
-    `time_step` seconds, always at `done == total`, and always for an `end`
-    event. `run_start` and `run_end` always go out.
+    `time_step` seconds, never before `done` advances `percent_step` of
+    `total` (caps a long, slow stream near `1 / percent_step` events). The
+    first tick of a stream, an `end` tick and `done == total` always go out.
     """
 
     def __init__(
@@ -125,11 +126,13 @@ class ProgressEmitter:
         clock: Callable[[], float],
         count_step: int = 200,
         time_step: float = 0.25,
+        percent_step: float = 0.05,
     ) -> None:
         self._sink = sink
         self._clock = clock
         self._count_step = count_step
         self._time_step = time_step
+        self._percent_step = percent_step
         self._run_id = os.environ.get("CRYSTALIA_PROGRESS_RUN_ID") or uuid.uuid4().hex
         self._pid = os.getpid()
         self._streams: dict[tuple[str, str], tuple[int, float]] = {}
@@ -199,9 +202,15 @@ class ProgressEmitter:
         if force or last is None:
             emit = True
         else:
-            time_due = now - last[1] >= self._time_step
-            count_due = by_count and (done - last[0] >= self._count_step or done >= total)
-            emit = time_due or count_due
+            time_or_count_due = (now - last[1] >= self._time_step) or (
+                by_count and (done - last[0] >= self._count_step or done >= total)
+            )
+            if by_count and total > 0:
+                percent_floor = max(1, round(total * self._percent_step))
+                percent_due = done - last[0] >= percent_floor
+            else:
+                percent_due = True
+            emit = time_or_count_due and percent_due
         if emit:
             self._streams[key] = (done, now)
             self._raw(payload)

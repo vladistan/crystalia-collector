@@ -95,6 +95,43 @@ def test_method_zero_total_stream_emits_one_event():
     assert sink.payloads[0]["total"] == 0
 
 
+def test_combine_percent_floor_caps_events_on_a_large_slow_total():
+    sink = FakeSink()
+    clock = FakeClock()
+    # time_step alone would fire on every tick (clock advances 1s each time);
+    # the 5% floor on a 69758-item total keeps a full run near 20 events.
+    emitter = ProgressEmitter(sink, clock, count_step=200, time_step=1.0, percent_step=0.05)
+    total = 69758
+    for done in range(1, total + 1):
+        clock.now += 1.0
+        emitter.send(CombineTick(total, done))
+    assert len(sink.payloads) <= 22
+
+
+def test_method_percent_floor_overrides_time_due_on_large_total():
+    sink = FakeSink()
+    clock = FakeClock()
+    emitter = ProgressEmitter(sink, clock, count_step=1_000_000, time_step=0.1, percent_step=0.05)
+    total = 1000
+    for done in range(1, 101):
+        clock.now += 0.1
+        emitter.send(MethodTick("md5", "files", total, done))
+    # 5% of 1000 is 50; despite time_due firing every tick, only the first
+    # tick and the one at done=51 cross the percent floor within this range.
+    assert [p["done"] for p in sink.payloads] == [1, 51]
+
+
+def test_method_percent_floor_does_not_tighten_small_totals():
+    sink = FakeSink()
+    clock = FakeClock()
+    emitter = ProgressEmitter(sink, clock, count_step=1_000_000, time_step=1.0, percent_step=0.05)
+    for done in range(1, 5):
+        clock.now = float(done)
+        emitter.send(MethodTick("md5", "files", total=10, done=done))
+    # 5% of 10 rounds down to a 1-item floor, so every advancing tick emits.
+    assert [p["done"] for p in sink.payloads] == [1, 2, 3, 4]
+
+
 def test_method_and_phase_streams_have_separate_throttle_state():
     sink = FakeSink()
     clock = FakeClock()
