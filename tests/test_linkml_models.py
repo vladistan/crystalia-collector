@@ -70,6 +70,23 @@ def test_rdf_from_model(
     g.serialize(destination="test.ttl", format="ttl")
 
 
+def test_rdf_from_model_writes_into_caller_supplied_graph(
+    item,
+    method_sha256,
+    descriptor_short_file_full_hash,
+):
+    from rdflib import Graph
+
+    item.hasDescriptor = [descriptor_short_file_full_hash.id]
+    shared = Graph()
+    rdf_from_model(item, graph=shared)
+    rdf_from_model(method_sha256, graph=shared)
+    rdf_from_model(descriptor_short_file_full_hash, graph=shared)
+
+    separate = rdf_from_model(item) + rdf_from_model(method_sha256) + rdf_from_model(descriptor_short_file_full_hash)
+    assert set(shared) == set(separate)
+
+
 def test_model_from_rdf(short_file_single_descriptor):
     rdf_graph = Graph()
     rdf_graph.parse(short_file_single_descriptor, format="turtle")

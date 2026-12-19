@@ -516,12 +516,16 @@ def combine_descriptors(
         prefixes_bound = False
 
         def merge_into(combined: Graph, model: object, prefixes_bound: bool) -> bool:
-            g = rdf_from_model(model)
             if not prefixes_bound:
+                g = rdf_from_model(model)
                 for prefix, ns in g.namespaces():
                     combined.bind(prefix, ns)
-            for triple in g:
-                combined.add(triple)
+                for triple in g:
+                    combined.add(triple)
+                return True
+            # Prefixes are bound; let the dumper add triples straight into
+            # `combined`, skipping its own Graph() and namespace bind per model.
+            rdf_from_model(model, graph=combined)
             return True
 
         with sentry_sdk.start_span(op="rdf_items", name="rdf_items") as span:

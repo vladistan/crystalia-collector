@@ -198,6 +198,30 @@ shared graph once and skips `bind()` for every model after that, since the
 prefix set never differs between models from the same schema. Measured:
 32.5s -> 5.8s for the graph-build portion of combine on the profiled run.
 
+## Local patch: `pydantic_rdf_dumper.py` caller-supplied graph (2026-12-19)
+
+The caller-side single-bind change above (2026-12-19) cut `combine_descriptors`'s
+own rebind cost, but crysUI's production profile (62184 descriptors, real
+`stardog` scale) showed combine still at 32.2s, not the ~10s projected from a
+smaller local benchmark. Profiling `/tmp/combine-prof/scripts/bench2.py` at
+real scale found the actual bottleneck: `as_rdf_graph` builds a fresh `Graph()`
+*and* re-binds the full ~41-entry prefix set into it on every single call
+(`namespace_manager.bind()`'s `insert_trie` dominated the profile — ~10s of
+~20s for 15000 calls), regardless of what the caller does with the result
+afterward. Added an optional `graph: Graph | None` parameter to `as_rdf_graph`:
+when given, triples are added directly into it and the prefix-bind loop is
+skipped entirely (the caller already bound them once). `rdf_from_model`
+(`rdf.py:43`) passes this through. `combine_descriptors`'s `merge_into` helper
+now binds prefixes from the first model's own (unshared) call, then passes
+`graph=combined` for every model after that, so there is no per-model
+`Graph()` allocation, no per-model rebind, and no separate triple-copy loop.
+Measured on the real 62184-descriptor input (`inputs.pkl`): rdf_from_model +
+merge dropped from ~26s (after the caller-side-only fix) to 4.92s.
+
+This file is **no longer byte-identical to its vendored source commit** —
+apply this patch again after any re-vendor from upstream, until it is
+upstreamed (see TODO below).
+
 ## TODO — remove this vendoring
 
 - [ ] Upstream `PydanticRDFDumper` / `PydanticRDFLoader` into public

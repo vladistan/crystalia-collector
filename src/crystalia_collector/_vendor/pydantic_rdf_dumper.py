@@ -65,15 +65,18 @@ class PydanticRDFDumper(Dumper):
         self,
         element: BaseModel,
         prefix_map: dict[str, str] | None = None,
+        graph: Graph | None = None,
     ) -> Graph:
         """
         Convert Pydantic model to RDF Graph using embedded metadata.
 
         :param element: Pydantic model instance to convert
         :param prefix_map: Optional additional prefix mappings
+        :param graph: Existing graph to add triples to; skips prefix binding,
+            the caller already did it
         :return: RDF Graph
         """
-        g = Graph()
+        g = graph if graph is not None else Graph()
 
         global_meta = self._extract_global_metadata(element)
 
@@ -85,8 +88,9 @@ class PydanticRDFDumper(Dumper):
         if prefix_map:
             prefixes.update(prefix_map)
 
-        for prefix, uri in prefixes.items():
-            g.namespace_manager.bind(prefix, URIRef(uri))
+        if graph is None:
+            for prefix, uri in prefixes.items():
+                g.namespace_manager.bind(prefix, URIRef(uri))
 
         ctx = PydanticRDFContext(graph=g, prefixes=prefixes, global_meta=global_meta)
 

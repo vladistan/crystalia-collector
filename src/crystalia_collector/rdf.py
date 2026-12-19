@@ -40,8 +40,8 @@ def _pairs_loader() -> PydanticRDFLoader:
     return PydanticRDFLoader()
 
 
-def rdf_from_model(thing: Thing) -> Graph:
-    return PydanticRDFDumper().as_rdf_graph(thing)  # type: ignore[no-any-return]
+def rdf_from_model(thing: Thing, graph: Graph | None = None) -> Graph:
+    return PydanticRDFDumper().as_rdf_graph(thing, graph=graph)  # type: ignore[no-any-return]
 
 
 def model_from_rdf(
