@@ -21,6 +21,7 @@ from crystalia_collector.work import (
     _default_item_id,
     _ensure_directory_chain,
     _location_uri,
+    _restamp_survey_ended_time,
     _survey_agents,
     combine_descriptors,
     invocation_provenance,
@@ -140,3 +141,5 @@ def merge(
         tmp_output.unlink(missing_ok=True)
         raise
     os.replace(tmp_output, output_path)
+    ended_survey = survey.model_copy(update={"endedAtTime": now()})
+    _restamp_survey_ended_time(output_path, survey, ended_survey)
