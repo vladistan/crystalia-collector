@@ -52,10 +52,13 @@ class CollectorSettings(BaseSettings):
 
     @model_validator(mode="after")
     def resolve_sentry_dsn(self) -> "CollectorSettings":
-        """Resolve DSN: bare SENTRY_DSN env fallback, then project default."""
+        """Resolve DSN: bare SENTRY_DSN env fallback, then project default; cleared when telemetry is off."""
+        if not self.enable_telemetry:
+            self.sentry_dsn = None
+            return self
         if not self.sentry_dsn:
             self.sentry_dsn = os.environ.get("SENTRY_DSN")
-        if self.enable_telemetry and not self.sentry_dsn:
+        if not self.sentry_dsn:
             self.sentry_dsn = _DEFAULT_SENTRY_DSN
         return self
 

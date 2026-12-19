@@ -204,6 +204,7 @@ def _validate_partials_dir(partials_dir: Path, output_path: Path) -> None:
 
 
 _LISTING_MANIFEST_NAME = "listing_manifest.json"
+_SMALL_FILE_BATCH_SIZE = 200
 
 
 def write_listing_manifest(task_dir: Path, dir_counts: dict[str, int]) -> Path:
@@ -286,7 +287,7 @@ def list_dir(
 
     files_iter = listing if listing is not None else source.list_files(prefix, exclude)
     for file_obj in files_iter:
-        log.info(
+        log.debug(
             "file_found",
             uri=file_obj.uri,
             basename=file_obj.basename,
@@ -300,7 +301,10 @@ def list_dir(
             task_num = _process_file_object(file_obj, method, task_dir, task_num, small_files)
 
     if task_dir and small_files:
-        _write_task_entries(task_dir, task_num, method, small_files)
+        for start in range(0, len(small_files), _SMALL_FILE_BATCH_SIZE):
+            batch = small_files[start : start + _SMALL_FILE_BATCH_SIZE]
+            _write_task_entries(task_dir, task_num, method, batch)
+            task_num += 1
 
     if task_dir:
         write_listing_manifest(task_dir, dict(dir_counts))
@@ -483,7 +487,13 @@ def combine_descriptors(
     descriptors: list[Descriptor] | None = None,
     provenance: Iterable[object] | None = None,
     callback: Callable[[ProgressTick], None] | None = None,
+    late_provenance: Callable[[], list[object]] | None = None,
+    late_provenance_count: int = 0,
 ) -> None:
+    """`late_provenance` builds its nodes right before the provenance triples are
+    added, after items and descriptors are already in the graph, so a field like
+    `Survey.endedAtTime` can reflect a clock read taken just before serialize.
+    """
     # local imports: defer the heavy RDF stack (rdflib + linkml_runtime) until
     # turtle output is actually requested, keeping CLI startup fast.
     with sentry_sdk.start_span(op="import_rdf_stack", name="import_rdf_stack"):
@@ -496,21 +506,28 @@ def combine_descriptors(
     provenance_nodes = list(provenance) if provenance is not None else []
     log.info("combining_descriptors", num_items=len(items), output=str(output_path), fmt=fmt)
 
-    total = len(sorted_items) + len(descriptors) + len(provenance_nodes)
+    total = len(sorted_items) + len(descriptors) + len(provenance_nodes) + late_provenance_count
     done = 0
     if callback:
         callback(CombineTick(total, done))
 
     if fmt == "turtle":
         combined = Graph()
+        prefixes_bound = False
+
+        def merge_into(combined: Graph, model: object, prefixes_bound: bool) -> bool:
+            g = rdf_from_model(model)
+            if not prefixes_bound:
+                for prefix, ns in g.namespaces():
+                    combined.bind(prefix, ns)
+            for triple in g:
+                combined.add(triple)
+            return True
+
         with sentry_sdk.start_span(op="rdf_items", name="rdf_items") as span:
             span.set_data("num_items", len(sorted_items))
             for item in sorted_items:
-                g = rdf_from_model(item)
-                for prefix, ns in g.namespaces():
-                    combined.bind(prefix, ns)
-                for triple in g:
-                    combined.add(triple)
+                prefixes_bound = merge_into(combined, item, prefixes_bound)
                 done += 1
                 if callback:
                     callback(CombineTick(total, done))
@@ -525,21 +542,14 @@ def combine_descriptors(
                 for desc in descriptors:
                     # Fail closed: an unregistered hasType raises UnknownType.
                     ensure_valid(desc, resolve=resolve)
-                    g = rdf_from_model(desc)
-                    for prefix, ns in g.namespaces():
-                        combined.bind(prefix, ns)
-                    for triple in g:
-                        combined.add(triple)
+                    prefixes_bound = merge_into(combined, desc, prefixes_bound)
                     done += 1
                     if callback:
                         callback(CombineTick(total, done))
         with sentry_sdk.start_span(op="rdf_provenance", name="rdf_provenance"):
-            for node in provenance_nodes:
-                g = rdf_from_model(node)
-                for prefix, ns in g.namespaces():
-                    combined.bind(prefix, ns)
-                for triple in g:
-                    combined.add(triple)
+            all_provenance = [*provenance_nodes, *(late_provenance() if late_provenance else [])]
+            for node in all_provenance:
+                prefixes_bound = merge_into(combined, node, prefixes_bound)
                 done += 1
                 if callback:
                     callback(CombineTick(total, done))
@@ -564,32 +574,6 @@ def combine_descriptors(
         callback(CombineTick(total, done, end=True))
 
     log.info("combine_complete", num_items=len(sorted_items), output=str(output_path))
-
-
-def _restamp_survey_ended_time(output_path: Path, old_survey: object, new_survey: object) -> None:
-    """Replace `old_survey`'s triples in a written turtle file with `new_survey`'s.
-
-    `Survey` is frozen, so `endedAtTime` can't be mutated after `combine_descriptors`
-    serializes it; this swaps in a copy with the real end time once the write (the
-    last thing `endedAtTime` should cover) is done.
-    """
-    from rdflib import Graph
-
-    from crystalia_collector.rdf import rdf_from_model
-
-    graph = Graph()
-    graph.parse(output_path, format="turtle")
-    for triple in rdf_from_model(old_survey):
-        graph.remove(triple)
-    new_graph = rdf_from_model(new_survey)
-    for prefix, ns in new_graph.namespaces():
-        graph.bind(prefix, ns)
-    for triple in new_graph:
-        graph.add(triple)
-
-    tmp_path = output_path.with_name(output_path.name + ".restamp.tmp")
-    tmp_path.write_text(graph.serialize(format="turtle"))
-    os.replace(tmp_path, output_path)
 
 
 def _count_task_lines(task_files: list[Path]) -> dict[Path, int]:
@@ -1179,16 +1163,15 @@ def run_pipeline(
                     tmp_output,
                     fmt,
                     all_descriptors,
-                    [*methods, survey, catalog, host, location, *agents, *associations],
+                    [*methods, catalog, host, location, *agents, *associations],
                     callback=progress_callback,
+                    late_provenance=lambda: [survey.model_copy(update={"endedAtTime": now()})],
+                    late_provenance_count=1,
                 )
             except Exception:
                 tmp_output.unlink(missing_ok=True)
                 raise
             os.replace(tmp_output, output_path)
-            if fmt == "turtle":
-                ended_survey = survey.model_copy(update={"endedAtTime": now()})
-                _restamp_survey_ended_time(output_path, survey, ended_survey)
 
         if relpath_fallbacks[0]:
             log.warning("relpath_fallback_total", count=relpath_fallbacks[0], prefix=prefix)

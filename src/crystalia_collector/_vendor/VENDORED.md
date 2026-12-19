@@ -185,6 +185,19 @@ This file is **no longer byte-identical to its vendored source commit** —
 apply this patch again after any re-vendor from upstream, until it is
 upstreamed (see TODO below).
 
+## Caller-side change: `as_rdf_graph` call pattern in `combine_descriptors` (2026-12-19)
+
+`pydantic_rdf_dumper.py` itself is unchanged, but how `crystalia_collector.
+work.combine_descriptors` calls into it changed. Each model's graph (from
+`rdf_from_model` / `PydanticRDFDumper.as_rdf_graph`) carries the same ~12
+schema-wide prefixes every time, and `combine_descriptors` used to re-run
+`combined.bind(prefix, ns)` for every single item/descriptor/provenance
+node -- 4.9M `bind()` calls on a real profiled run, 32.5s of the combine
+phase. `combine_descriptors` now binds the first model's prefixes into the
+shared graph once and skips `bind()` for every model after that, since the
+prefix set never differs between models from the same schema. Measured:
+32.5s -> 5.8s for the graph-build portion of combine on the profiled run.
+
 ## TODO — remove this vendoring
 
 - [ ] Upstream `PydanticRDFDumper` / `PydanticRDFLoader` into public

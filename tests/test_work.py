@@ -6,6 +6,7 @@ from crystalia_collector.method import method_by_id
 from crystalia_collector.method.glimpse import GlimpseBase
 from crystalia_collector.method.glimpse_dir import GlimpseDirBase
 from crystalia_collector.work import (
+    _SMALL_FILE_BATCH_SIZE,
     _TYPE_RELPATH,
     _build_directory_items,
     _build_file_items,
@@ -15,6 +16,7 @@ from crystalia_collector.work import (
     _process_task_file,
     _relative_path,
     compute_annotations,
+    list_dir,
     list_s3_dir,
 )
 from crystalia_data_model.datamodel.linkml_crystalia import Descriptor
@@ -187,6 +189,22 @@ def test_process_task_file_filename_with_spaces(tmp_path):
     assert uri == str(src)
     assert desc.hasType == "crys:dtype/md5"
     assert desc.length == src.stat().st_size
+
+
+def test_list_dir_splits_small_files_across_multiple_task_files(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    num_small_files = 2 * _SMALL_FILE_BATCH_SIZE + 1
+    for i in range(num_small_files):
+        (source / f"f{i}.txt").write_text("x")
+
+    task_dir = tmp_path / "tasks"
+    num_files, _total_size = list_dir(str(source), "md5", task_dir)
+
+    assert num_files == num_small_files
+    task_files = sorted(task_dir.glob("task_*"))
+    assert len(task_files) == 3
+    assert sum(1 for tf in task_files for line in tf.read_text().splitlines() if line.strip()) == num_small_files
 
 
 def test_list_dir_glimpse_files(data_dir):

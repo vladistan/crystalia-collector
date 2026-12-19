@@ -77,6 +77,13 @@ def test_default_dsn_not_used_when_telemetry_disabled(monkeypatch):
     assert settings.sentry_dsn is None
 
 
+def test_explicit_dsn_cleared_when_telemetry_disabled(monkeypatch):
+    monkeypatch.setenv("CRYSTALIA_SENTRY_DSN", "https://custom@o0.ingest.sentry.io/2")
+    monkeypatch.setenv("CRYSTALIA_ENABLE_TELEMETRY", "false")
+    settings = CollectorSettings()
+    assert settings.sentry_dsn is None
+
+
 def test_toml_config_file_loaded(tmp_path: Path, monkeypatch):
     config_file = tmp_path / "crystalia.toml"
     config_file.write_text(
