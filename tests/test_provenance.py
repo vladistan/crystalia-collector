@@ -142,6 +142,29 @@ def test_harvest_record_carries_run_metadata(tmp_path):
     }
 
 
+def test_run_pipeline_survey_ended_time_covers_combine(tmp_path):
+    """Survey.endedAtTime covers the whole run, including combine/serialize/write."""
+    tree = _tree(tmp_path)
+    out = tmp_path / "out.ttl"
+
+    # Three clock reads: run start, the point mid-combine the field must not stop at, end of write.
+    ticks = iter(
+        [
+            datetime(2024, 1, 1, tzinfo=UTC),
+            datetime(2024, 1, 1, 0, 1, 0, tzinfo=UTC),
+            datetime(2024, 1, 1, 0, 5, 0, tzinfo=UTC),
+        ],
+    )
+    run_pipeline(str(tree), ["md5"], out, workers=1, fmt="turtle", clock=lambda: next(ticks))
+
+    g = Graph()
+    g.parse(out, format="turtle")
+    survey = next(g.subjects(RDF.type, SURVEY))
+    prov = "http://www.w3.org/ns/prov#"
+    ended = [str(o) for o in g.objects(survey, URIRef(f"{prov}endedAtTime"))]
+    assert ended == ["2024-01-01T00:05:00+00:00"]
+
+
 def test_merge_survey_carries_times_and_runtime_platform(tmp_path):
     from crystalia_collector.merge import load_sidecar, merge
     from crystalia_collector.work import write_listing_manifest

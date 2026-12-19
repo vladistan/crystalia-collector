@@ -566,6 +566,32 @@ def combine_descriptors(
     log.info("combine_complete", num_items=len(sorted_items), output=str(output_path))
 
 
+def _restamp_survey_ended_time(output_path: Path, old_survey: object, new_survey: object) -> None:
+    """Replace `old_survey`'s triples in a written turtle file with `new_survey`'s.
+
+    `Survey` is frozen, so `endedAtTime` can't be mutated after `combine_descriptors`
+    serializes it; this swaps in a copy with the real end time once the write (the
+    last thing `endedAtTime` should cover) is done.
+    """
+    from rdflib import Graph
+
+    from crystalia_collector.rdf import rdf_from_model
+
+    graph = Graph()
+    graph.parse(output_path, format="turtle")
+    for triple in rdf_from_model(old_survey):
+        graph.remove(triple)
+    new_graph = rdf_from_model(new_survey)
+    for prefix, ns in new_graph.namespaces():
+        graph.bind(prefix, ns)
+    for triple in new_graph:
+        graph.add(triple)
+
+    tmp_path = output_path.with_name(output_path.name + ".restamp.tmp")
+    tmp_path.write_text(graph.serialize(format="turtle"))
+    os.replace(tmp_path, output_path)
+
+
 def _count_task_lines(task_files: list[Path]) -> dict[Path, int]:
     counts: dict[Path, int] = {}
     for tf in task_files:
@@ -1160,6 +1186,9 @@ def run_pipeline(
                 tmp_output.unlink(missing_ok=True)
                 raise
             os.replace(tmp_output, output_path)
+            if fmt == "turtle":
+                ended_survey = survey.model_copy(update={"endedAtTime": now()})
+                _restamp_survey_ended_time(output_path, survey, ended_survey)
 
         if relpath_fallbacks[0]:
             log.warning("relpath_fallback_total", count=relpath_fallbacks[0], prefix=prefix)
