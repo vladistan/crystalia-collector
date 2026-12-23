@@ -18,6 +18,7 @@ from rdflib import Graph
 
 from crystalia_collector._vendor.pydantic_rdf_dumper import PydanticRDFDumper
 from crystalia_collector._vendor.pydantic_rdf_loader import PydanticRDFLoader
+from crystalia_collector.turtle_writer import TripleSink
 from crystalia_data_model.datamodel.linkml_crystalia import Thing
 
 
@@ -42,6 +43,20 @@ def _pairs_loader() -> PydanticRDFLoader:
 
 def rdf_from_model(thing: Thing, graph: Graph | None = None) -> Graph:
     return PydanticRDFDumper().as_rdf_graph(thing, graph=graph)  # type: ignore[no-any-return]
+
+
+@lru_cache(maxsize=1)
+def _dumper() -> PydanticRDFDumper:
+    """Singleton: PydanticRDFDumper holds no per-call state, so one instance
+    serves every combine_descriptors call, skipping a fresh instantiation
+    per model in the hot (62k-descriptor) loop.
+    """
+    return PydanticRDFDumper()
+
+
+def rdf_triples_from_model(thing: Thing, sink: TripleSink) -> None:
+    """Emit `thing`'s triples straight into `sink`, skipping rdflib.Graph entirely."""
+    _dumper().as_rdf_graph(thing, graph=sink)
 
 
 def model_from_rdf(

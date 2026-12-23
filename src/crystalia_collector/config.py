@@ -40,6 +40,7 @@ class CollectorSettings(BaseSettings):
     # Pipeline defaults
     default_workers: int = (os.cpu_count() or 1) * 2
     default_format: Literal["turtle", "text"] = "turtle"
+    legacy_turtle_writer: bool = False
 
     # Telemetry
     enable_telemetry: bool = True

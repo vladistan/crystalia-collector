@@ -1,59 +1,57 @@
 @prefix cryd: <https://w3id.org/crystalia/data/> .
 @prefix crys: <https://w3id.org/crystalia/> .
 @prefix dct: <http://purl.org/dc/terms/> .
+@prefix linkml: <https://w3id.org/linkml/> .
 @prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix qudt: <http://qudt.org/schema/qudt/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-@prefix schema1: <http://schema.org/> .
+@prefix schema: <http://schema.org/> .
+@prefix unit: <http://qudt.org/vocab/unit/> .
+@prefix xml: <http://www.w3.org/XML/1998/namespace> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-<https://w3id.org/crystalia/data/catalog/00000000-0000-0000-0000-000000000000> a crys:Catalog ;
-    rdfs:label "tree" ;
-    dct:conformsTo <https://w3id.org/crystalia/schema/4.0.2> ;
-    prov:wasGeneratedBy <https://w3id.org/crystalia/data/survey/00000000-0000-0000-0000-000000000000> ;
-    crys:descriptorCount 12 ;
-    crys:hasRoot cryd:recorded-item-0001 ;
-    crys:itemCount 4 .
-
-cryd:recorded-item-0003 a crys:Item ;
-    rdfs:label "a.txt" ;
-    dct:isPartOf cryd:recorded-item-0001 ;
-    crys:hasDescriptor cryd:4d6ec2fad9dd1ee8fef83eb3eb5c20bd,
-        cryd:f3740e1ee6c19b59a965c99be678c683 ;
-    crys:itemKind "file" .
-
-cryd:recorded-item-0004 a crys:Item ;
-    rdfs:label "b.txt" ;
-    dct:isPartOf cryd:recorded-item-0002 ;
-    crys:hasDescriptor cryd:658d2f974680c3347a28f68a4081deac,
-        cryd:dcb946095fa21033d27738799a2502a6 ;
-    crys:itemKind "file" .
+cryd:12ee5786a1c06c3e91accf98c1da81de a crys:Descriptor ;
+    crys:hasType <https://w3id.org/crystalia/dtype/mtime> ;
+    prov:value "2024-01-01T00:00:00+00:00" .
 
 cryd:2f0bdfda16b36b5dd9e7b94c0cb19cdf a crys:Descriptor ;
-    prov:value "sub" ;
-    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> ;
+    prov:value "sub" .
 
 cryd:2ff657e1d0c64c71707aa1fefd741ead a crys:Descriptor ;
-    prov:value "b76b774985b014afd1df3dc9ff5fe04d" ;
     crys:hasType <https://w3id.org/crystalia/dtype/md5-region> ;
-    crys:length 23 ;
-    crys:offset 0 .
+    prov:value "b76b774985b014afd1df3dc9ff5fe04d" ;
+    crys:offset "0"^^xsd:integer ;
+    crys:length "23"^^xsd:integer .
 
 cryd:4694fe66f4f649507d61403cab702f92 a crys:Descriptor ;
-    prov:value "ed9c3078af04929edb9edfc945c0a9de" ;
     crys:hasType <https://w3id.org/crystalia/dtype/md5-region> ;
-    crys:length 23 ;
-    crys:offset 0 .
+    prov:value "ed9c3078af04929edb9edfc945c0a9de" ;
+    crys:offset "0"^^xsd:integer ;
+    crys:length "23"^^xsd:integer .
 
 cryd:4d6ec2fad9dd1ee8fef83eb3eb5c20bd a crys:Descriptor ;
-    prov:value "a.txt" ;
-    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> ;
+    prov:value "a.txt" .
 
 cryd:658d2f974680c3347a28f68a4081deac a crys:Descriptor ;
-    prov:value "658d2f974680c3347a28f68a4081deac" ;
-    crys:hasDescriptor cryd:12ee5786a1c06c3e91accf98c1da81de,
+    crys:hasDescriptor cryd:75b52a59b643536101ef822045709dc9,
         cryd:2ff657e1d0c64c71707aa1fefd741ead,
-        cryd:75b52a59b643536101ef822045709dc9 ;
-    crys:hasType <https://w3id.org/crystalia/dtype/glimpse-light> .
+        cryd:12ee5786a1c06c3e91accf98c1da81de ;
+    crys:hasType <https://w3id.org/crystalia/dtype/glimpse-light> ;
+    prov:value "658d2f974680c3347a28f68a4081deac" .
+
+cryd:75b52a59b643536101ef822045709dc9 a crys:Descriptor ;
+    crys:hasType <https://w3id.org/crystalia/dtype/file-size> ;
+    prov:value "23" .
+
+<https://w3id.org/crystalia/data/agent/2ced5ccb66b39fe55f9507839b0cbd44> a prov:Person ;
+    rdfs:label "recorded-operator" .
+
+<https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> a crys:Collector ;
+    rdfs:label "crystalia-collector" ;
+    schema:softwareVersion "1.0.1" .
 
 <https://w3id.org/crystalia/data/association/37c94d2583ec0f2661775f3b77310ea4> a prov:Association ;
     rdfs:label "crystalia-collector as collector following glimpse-light" ;
@@ -67,19 +65,27 @@ cryd:658d2f974680c3347a28f68a4081deac a crys:Descriptor ;
     prov:hadRole <https://w3id.org/crystalia/data/role/664475a053b22946198246cf70a9959f> .
 
 cryd:ba793556f4686af45eaca6550e137b04 a crys:Descriptor ;
-    prov:value "." ;
-    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> ;
+    prov:value "." .
+
+<https://w3id.org/crystalia/data/catalog/00000000-0000-0000-0000-000000000000> a crys:Catalog ;
+    rdfs:label "tree" ;
+    prov:wasGeneratedBy <https://w3id.org/crystalia/data/survey/00000000-0000-0000-0000-000000000000> ;
+    crys:hasRoot cryd:recorded-item-0001 ;
+    crys:itemCount "4"^^xsd:integer ;
+    crys:descriptorCount "12"^^xsd:integer ;
+    dct:conformsTo <https://w3id.org/crystalia/schema/4.0.2> .
 
 cryd:dcb946095fa21033d27738799a2502a6 a crys:Descriptor ;
-    prov:value "sub/b.txt" ;
-    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> ;
+    prov:value "sub/b.txt" .
 
 cryd:f3740e1ee6c19b59a965c99be678c683 a crys:Descriptor ;
-    prov:value "f3740e1ee6c19b59a965c99be678c683" ;
-    crys:hasDescriptor cryd:12ee5786a1c06c3e91accf98c1da81de,
+    crys:hasDescriptor cryd:75b52a59b643536101ef822045709dc9,
         cryd:4694fe66f4f649507d61403cab702f92,
-        cryd:75b52a59b643536101ef822045709dc9 ;
-    crys:hasType <https://w3id.org/crystalia/dtype/glimpse-light> .
+        cryd:12ee5786a1c06c3e91accf98c1da81de ;
+    crys:hasType <https://w3id.org/crystalia/dtype/glimpse-light> ;
+    prov:value "f3740e1ee6c19b59a965c99be678c683" .
 
 <https://w3id.org/crystalia/data/location/065928d643cae100c088ec168738bc9c> a crys:Host ;
     rdfs:label "recorded-host" .
@@ -88,49 +94,46 @@ cryd:f3740e1ee6c19b59a965c99be678c683 a crys:Descriptor ;
     rdfs:label "file:///recorded/fixture/tree" ;
     crys:locator <file:///recorded/fixture/tree> .
 
-cryd:recorded-item-0002 a crys:Item ;
-    rdfs:label "sub" ;
-    dct:isPartOf cryd:recorded-item-0001 ;
-    crys:hasDescriptor cryd:2f0bdfda16b36b5dd9e7b94c0cb19cdf ;
-    crys:itemKind "directory" .
-
-<https://w3id.org/crystalia/data/survey/00000000-0000-0000-0000-000000000000> a crys:Survey ;
-    rdfs:label "survey of tree at 2024-01-01T00:00:00+00:00" ;
-    schema1:runtimePlatform "Python 3.13.7" ;
-    prov:atLocation <https://w3id.org/crystalia/data/location/065928d643cae100c088ec168738bc9c> ;
-    prov:endedAtTime "2024-01-01T00:00:00+00:00"^^xsd:dateTime ;
-    prov:qualifiedAssociation <https://w3id.org/crystalia/data/association/37c94d2583ec0f2661775f3b77310ea4>,
-        <https://w3id.org/crystalia/data/association/f0893f76a4882250812584e38db72296> ;
-    prov:startedAtTime "2024-01-01T00:00:00+00:00"^^xsd:dateTime ;
-    prov:wasAssociatedWith <https://w3id.org/crystalia/data/agent/2ced5ccb66b39fe55f9507839b0cbd44>,
-        <https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> ;
-    crys:cliOptions "{\"command\": \"run\", \"exclude\": [], \"format\": \"turtle\", \"methods\": [\"glimpse-light\"], \"workers\": 1}" ;
-    crys:usesMethod <https://w3id.org/crystalia/data/method/9b8104eb09c514162e46f6edfe291977> ;
-    crys:usesRoot cryd:recorded-item-0001 .
-
-cryd:12ee5786a1c06c3e91accf98c1da81de a crys:Descriptor ;
-    prov:value "2024-01-01T00:00:00+00:00" ;
-    crys:hasType <https://w3id.org/crystalia/dtype/mtime> .
-
-cryd:75b52a59b643536101ef822045709dc9 a crys:Descriptor ;
-    prov:value "23" ;
-    crys:hasType <https://w3id.org/crystalia/dtype/file-size> .
-
-<https://w3id.org/crystalia/data/agent/2ced5ccb66b39fe55f9507839b0cbd44> a prov:Person ;
-    rdfs:label "recorded-operator" .
-
-<https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> a crys:Collector ;
-    rdfs:label "crystalia-collector" ;
-    schema1:softwareVersion "1.0.1" .
-
 <https://w3id.org/crystalia/data/method/9b8104eb09c514162e46f6edfe291977> a crys:Method ;
     rdfs:label "glimpse-light" ;
-    crys:parameters """fields=14:size,md5,mtime
-robustness=8:VERY_LOW""" .
+    crys:parameters "fields=14:size,md5,mtime\nrobustness=8:VERY_LOW" .
 
 cryd:recorded-item-0001 a crys:Item ;
     rdfs:label "tree" ;
-    prov:atLocation <https://w3id.org/crystalia/data/location/1ac0b0c9d106bb080177a3b88e159e7c> ;
     crys:hasDescriptor cryd:ba793556f4686af45eaca6550e137b04 ;
+    crys:itemKind "directory" ;
+    prov:atLocation <https://w3id.org/crystalia/data/location/1ac0b0c9d106bb080177a3b88e159e7c> .
+
+cryd:recorded-item-0002 a crys:Item ;
+    rdfs:label "sub" ;
+    crys:hasDescriptor cryd:2f0bdfda16b36b5dd9e7b94c0cb19cdf ;
+    dct:isPartOf cryd:recorded-item-0001 ;
     crys:itemKind "directory" .
 
+cryd:recorded-item-0003 a crys:Item ;
+    rdfs:label "a.txt" ;
+    crys:hasDescriptor cryd:f3740e1ee6c19b59a965c99be678c683,
+        cryd:4d6ec2fad9dd1ee8fef83eb3eb5c20bd ;
+    dct:isPartOf cryd:recorded-item-0001 ;
+    crys:itemKind "file" .
+
+cryd:recorded-item-0004 a crys:Item ;
+    rdfs:label "b.txt" ;
+    crys:hasDescriptor cryd:658d2f974680c3347a28f68a4081deac,
+        cryd:dcb946095fa21033d27738799a2502a6 ;
+    dct:isPartOf cryd:recorded-item-0002 ;
+    crys:itemKind "file" .
+
+<https://w3id.org/crystalia/data/survey/00000000-0000-0000-0000-000000000000> a crys:Survey ;
+    rdfs:label "survey of tree at 2024-01-01T00:00:00+00:00" ;
+    prov:startedAtTime "2024-01-01T00:00:00+00:00"^^xsd:dateTime ;
+    prov:endedAtTime "2024-01-01T00:00:00+00:00"^^xsd:dateTime ;
+    prov:wasAssociatedWith <https://w3id.org/crystalia/data/agent/2ced5ccb66b39fe55f9507839b0cbd44>,
+        <https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> ;
+    prov:qualifiedAssociation <https://w3id.org/crystalia/data/association/f0893f76a4882250812584e38db72296>,
+        <https://w3id.org/crystalia/data/association/37c94d2583ec0f2661775f3b77310ea4> ;
+    prov:atLocation <https://w3id.org/crystalia/data/location/065928d643cae100c088ec168738bc9c> ;
+    crys:usesMethod <https://w3id.org/crystalia/data/method/9b8104eb09c514162e46f6edfe291977> ;
+    crys:usesRoot cryd:recorded-item-0001 ;
+    crys:cliOptions "{\"command\": \"run\", \"exclude\": [], \"format\": \"turtle\", \"methods\": [\"glimpse-light\"], \"workers\": 1}" ;
+    schema:runtimePlatform "Python 3.13.7" .

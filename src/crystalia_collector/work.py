@@ -499,7 +499,9 @@ def combine_descriptors(
     with sentry_sdk.start_span(op="import_rdf_stack", name="import_rdf_stack"):
         from rdflib import Graph
 
-        from crystalia_collector.rdf import rdf_from_model
+        from crystalia_collector.config import get_settings
+        from crystalia_collector.rdf import rdf_from_model, rdf_triples_from_model
+        from crystalia_collector.turtle_writer import TripleSink, write_turtle
 
     sorted_items = sorted(items, key=lambda item: str(item.id))
     descriptors = descriptors or []
@@ -512,26 +514,48 @@ def combine_descriptors(
         callback(CombineTick(total, done))
 
     if fmt == "turtle":
-        combined = Graph()
-        prefixes_bound = False
 
-        def merge_into(combined: Graph, model: object, prefixes_bound: bool) -> bool:
-            if not prefixes_bound:
-                g = rdf_from_model(model)
-                for prefix, ns in g.namespaces():
-                    combined.bind(prefix, ns)
-                for triple in g:
-                    combined.add(triple)
-                return True
-            # Prefixes are bound; let the dumper add triples straight into
-            # `combined`, skipping its own Graph() and namespace bind per model.
-            rdf_from_model(model, graph=combined)
-            return True
+        class _GraphBackend:
+            """rdflib.Graph-backed combine, kept behind `legacy_turtle_writer`."""
+
+            def __init__(self) -> None:
+                self.graph = Graph()
+                self._prefixes_bound = False
+
+            def add_model(self, model: object) -> None:
+                if not self._prefixes_bound:
+                    g = rdf_from_model(model)
+                    for prefix, ns in g.namespaces():
+                        self.graph.bind(prefix, ns)
+                    for triple in g:
+                        self.graph.add(triple)
+                    self._prefixes_bound = True
+                else:
+                    rdf_from_model(model, graph=self.graph)
+
+            def serialize(self) -> str:
+                return self.graph.serialize(format="turtle")
+
+        class _StreamBackend:
+            """Writes Turtle text straight off the dumper's triple stream."""
+
+            def __init__(self) -> None:
+                self.sink = TripleSink()
+
+            def add_model(self, model: object) -> None:
+                rdf_triples_from_model(model, self.sink)
+
+            def serialize(self) -> str:
+                return write_turtle(self.sink.triples)
+
+        backend: _GraphBackend | _StreamBackend = (
+            _GraphBackend() if get_settings().legacy_turtle_writer else _StreamBackend()
+        )
 
         with sentry_sdk.start_span(op="rdf_items", name="rdf_items") as span:
             span.set_data("num_items", len(sorted_items))
             for item in sorted_items:
-                prefixes_bound = merge_into(combined, item, prefixes_bound)
+                backend.add_model(item)
                 done += 1
                 if callback:
                     callback(CombineTick(total, done))
@@ -546,19 +570,19 @@ def combine_descriptors(
                 for desc in descriptors:
                     # Fail closed: an unregistered hasType raises UnknownType.
                     ensure_valid(desc, resolve=resolve)
-                    prefixes_bound = merge_into(combined, desc, prefixes_bound)
+                    backend.add_model(desc)
                     done += 1
                     if callback:
                         callback(CombineTick(total, done))
         with sentry_sdk.start_span(op="rdf_provenance", name="rdf_provenance"):
             all_provenance = [*provenance_nodes, *(late_provenance() if late_provenance else [])]
             for node in all_provenance:
-                prefixes_bound = merge_into(combined, node, prefixes_bound)
+                backend.add_model(node)
                 done += 1
                 if callback:
                     callback(CombineTick(total, done))
         with sentry_sdk.start_span(op="rdf_serialize", name="turtle") as span:
-            serialized = combined.serialize(format="turtle")
+            serialized = backend.serialize()
         with sentry_sdk.start_span(op="write_output", name=str(output_path)) as span:
             span.set_data("bytes", len(serialized))
             output_path.write_text(serialized)

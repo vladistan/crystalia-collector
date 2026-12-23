@@ -1,80 +1,80 @@
 @prefix cryd: <https://w3id.org/crystalia/data/> .
 @prefix crys: <https://w3id.org/crystalia/> .
 @prefix dct: <http://purl.org/dc/terms/> .
+@prefix linkml: <https://w3id.org/linkml/> .
 @prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix qudt: <http://qudt.org/schema/qudt/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-@prefix schema1: <http://schema.org/> .
+@prefix schema: <http://schema.org/> .
+@prefix unit: <http://qudt.org/vocab/unit/> .
+@prefix xml: <http://www.w3.org/XML/1998/namespace> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-<https://w3id.org/crystalia/data/catalog/00000000-0000-0000-0000-000000000000> a crys:Catalog ;
-    rdfs:label "data" ;
-    dct:conformsTo <https://w3id.org/crystalia/schema/4.0.2> ;
-    prov:wasGeneratedBy <https://w3id.org/crystalia/data/survey/00000000-0000-0000-0000-000000000000> ;
-    crys:descriptorCount 15 ;
-    crys:hasRoot cryd:recorded-item-0001 ;
-    crys:itemCount 3 .
-
-cryd:recorded-item-0002 a crys:Item ;
-    rdfs:label "a.txt" ;
-    dct:isPartOf cryd:recorded-item-0001 ;
-    crys:hasDescriptor cryd:46b62b2751827c25fe18005b435e1aa2,
-        cryd:4d6ec2fad9dd1ee8fef83eb3eb5c20bd,
-        cryd:77957ab7589246b201fa76b1eaf034c8 ;
-    crys:itemKind "file" .
-
-cryd:recorded-item-0003 a crys:Item ;
-    rdfs:label "b.txt" ;
-    dct:isPartOf cryd:recorded-item-0001 ;
-    crys:hasDescriptor cryd:560ea83b392e7f1fe64a600de7d5ba58,
-        cryd:a9a64ce6fa0acb1c593d2f74cf9bd93c,
-        cryd:e597b881ba4a746288a4cafa8d00cc76 ;
-    crys:itemKind "file" .
-
 cryd:28dc5646168912087b7206f1a61c5d4e a crys:Descriptor ;
-    prov:value "2c1743a391305fbf367df8e4f069f9f9" ;
     crys:hasType <https://w3id.org/crystalia/dtype/md5-region> ;
-    crys:length 5 ;
-    crys:offset 0 .
+    prov:value "2c1743a391305fbf367df8e4f069f9f9" ;
+    crys:offset "0"^^xsd:integer ;
+    crys:length "5"^^xsd:integer .
 
 cryd:30e674086197e94c7d48b85b11b8bfe4 a crys:Descriptor ;
-    prov:value "987bcab01b929eb2c07877b224215c92" ;
     crys:hasType <https://w3id.org/crystalia/dtype/md5-region> ;
-    crys:length 4 ;
-    crys:offset 0 .
+    prov:value "987bcab01b929eb2c07877b224215c92" ;
+    crys:offset "0"^^xsd:integer ;
+    crys:length "4"^^xsd:integer .
 
-cryd:46b62b2751827c25fe18005b435e1aa2 a crys:Descriptor ;
-    prov:value "46b62b2751827c25fe18005b435e1aa2" ;
-    crys:hasDescriptor cryd:12ee5786a1c06c3e91accf98c1da81de,
-        cryd:28dc5646168912087b7206f1a61c5d4e,
-        cryd:a8867f85ffa92191f85b155dc46422e8,
-        cryd:e608988d00bdd6f182926d72f2ae3936 ;
-    crys:hasType <https://w3id.org/crystalia/dtype/glimpse> .
+cryd:4cf590c42318a076746dbc5af8d07e43 a crys:Descriptor ;
+    crys:hasDescriptor cryd:5915e43d6226be512432c29d82ebf4ed,
+        cryd:d5e600a34cdd6a80c6adf892ed85f52a,
+        cryd:30e674086197e94c7d48b85b11b8bfe4,
+        cryd:eb5ac639c31796575ff9f6347fa9d492 ;
+    crys:hasType <https://w3id.org/crystalia/dtype/glimpse> ;
+    prov:value "4cf590c42318a076746dbc5af8d07e43" .
 
 cryd:4d6ec2fad9dd1ee8fef83eb3eb5c20bd a crys:Descriptor ;
-    prov:value "a.txt" ;
-    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> ;
+    prov:value "a.txt" .
+
+cryd:550da901984ebe298950b491da627d92 a crys:Descriptor ;
+    crys:hasDescriptor cryd:a8867f85ffa92191f85b155dc46422e8,
+        cryd:e608988d00bdd6f182926d72f2ae3936,
+        cryd:28dc5646168912087b7206f1a61c5d4e,
+        cryd:aca26cd9ccf0dee4472b69d40152d5d6 ;
+    crys:hasType <https://w3id.org/crystalia/dtype/glimpse> ;
+    prov:value "550da901984ebe298950b491da627d92" .
 
 cryd:560ea83b392e7f1fe64a600de7d5ba58 a crys:Descriptor ;
-    prov:value "987bcab01b929eb2c07877b224215c92" ;
     crys:hasType <https://w3id.org/crystalia/dtype/md5> ;
-    crys:length 4 .
+    prov:value "987bcab01b929eb2c07877b224215c92" ;
+    crys:length "4"^^xsd:integer .
 
 cryd:5915e43d6226be512432c29d82ebf4ed a crys:Descriptor ;
-    prov:value "b.txt" ;
-    crys:hasType <https://w3id.org/crystalia/dtype/filename> .
+    crys:hasType <https://w3id.org/crystalia/dtype/filename> ;
+    prov:value "b.txt" .
 
 cryd:77957ab7589246b201fa76b1eaf034c8 a crys:Descriptor ;
-    prov:value "2c1743a391305fbf367df8e4f069f9f9" ;
     crys:hasType <https://w3id.org/crystalia/dtype/md5> ;
-    crys:length 5 .
+    prov:value "2c1743a391305fbf367df8e4f069f9f9" ;
+    crys:length "5"^^xsd:integer .
 
 cryd:a8867f85ffa92191f85b155dc46422e8 a crys:Descriptor ;
-    prov:value "a.txt" ;
-    crys:hasType <https://w3id.org/crystalia/dtype/filename> .
+    crys:hasType <https://w3id.org/crystalia/dtype/filename> ;
+    prov:value "a.txt" .
 
 cryd:a9a64ce6fa0acb1c593d2f74cf9bd93c a crys:Descriptor ;
-    prov:value "b.txt" ;
-    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> ;
+    prov:value "b.txt" .
+
+cryd:aca26cd9ccf0dee4472b69d40152d5d6 a crys:Descriptor ;
+    crys:hasType <https://w3id.org/crystalia/dtype/mtime> ;
+    prov:value "2026-12-23T14:12:50.951697+00:00" .
+
+<https://w3id.org/crystalia/data/agent/2ced5ccb66b39fe55f9507839b0cbd44> a prov:Person ;
+    rdfs:label "recorded-operator" .
+
+<https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> a crys:Collector ;
+    rdfs:label "crystalia-collector" ;
+    schema:softwareVersion "1.0.1" .
 
 <https://w3id.org/crystalia/data/association/88614619ffeb326072646ed89ef800c7> a prov:Association ;
     rdfs:label "crystalia-collector as collector following md5" ;
@@ -94,24 +94,28 @@ cryd:a9a64ce6fa0acb1c593d2f74cf9bd93c a crys:Descriptor ;
     prov:hadRole <https://w3id.org/crystalia/data/role/664475a053b22946198246cf70a9959f> .
 
 cryd:ba793556f4686af45eaca6550e137b04 a crys:Descriptor ;
-    prov:value "." ;
-    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> ;
+    prov:value "." .
+
+<https://w3id.org/crystalia/data/catalog/fe1d018d-8fb0-4ce8-9ed3-a8b0c07b8f4e> a crys:Catalog ;
+    rdfs:label "data" ;
+    prov:wasGeneratedBy <https://w3id.org/crystalia/data/survey/fe1d018d-8fb0-4ce8-9ed3-a8b0c07b8f4e> ;
+    crys:hasRoot cryd:recorded-item-0001 ;
+    crys:itemCount "3"^^xsd:integer ;
+    crys:descriptorCount "15"^^xsd:integer ;
+    dct:conformsTo <https://w3id.org/crystalia/schema/4.0.2> .
 
 cryd:d5e600a34cdd6a80c6adf892ed85f52a a crys:Descriptor ;
-    prov:value "4" ;
-    crys:hasType <https://w3id.org/crystalia/dtype/file-size> .
-
-cryd:e597b881ba4a746288a4cafa8d00cc76 a crys:Descriptor ;
-    prov:value "e597b881ba4a746288a4cafa8d00cc76" ;
-    crys:hasDescriptor cryd:12ee5786a1c06c3e91accf98c1da81de,
-        cryd:30e674086197e94c7d48b85b11b8bfe4,
-        cryd:5915e43d6226be512432c29d82ebf4ed,
-        cryd:d5e600a34cdd6a80c6adf892ed85f52a ;
-    crys:hasType <https://w3id.org/crystalia/dtype/glimpse> .
+    crys:hasType <https://w3id.org/crystalia/dtype/file-size> ;
+    prov:value "4" .
 
 cryd:e608988d00bdd6f182926d72f2ae3936 a crys:Descriptor ;
-    prov:value "5" ;
-    crys:hasType <https://w3id.org/crystalia/dtype/file-size> .
+    crys:hasType <https://w3id.org/crystalia/dtype/file-size> ;
+    prov:value "5" .
+
+cryd:eb5ac639c31796575ff9f6347fa9d492 a crys:Descriptor ;
+    crys:hasType <https://w3id.org/crystalia/dtype/mtime> ;
+    prov:value "2026-12-23T14:12:50.951907+00:00" .
 
 <https://w3id.org/crystalia/data/location/065928d643cae100c088ec168738bc9c> a crys:Host ;
     rdfs:label "recorded-host" .
@@ -120,45 +124,48 @@ cryd:e608988d00bdd6f182926d72f2ae3936 a crys:Descriptor ;
     rdfs:label "file:///recorded/fixture/provenance-tree" ;
     crys:locator <file:///recorded/fixture/provenance-tree> .
 
-<https://w3id.org/crystalia/data/survey/00000000-0000-0000-0000-000000000000> a crys:Survey ;
-    rdfs:label "survey of data at 2024-01-01T00:00:00+00:00" ;
-    schema1:runtimePlatform "Python 3.13.7" ;
-    prov:atLocation <https://w3id.org/crystalia/data/location/065928d643cae100c088ec168738bc9c> ;
-    prov:endedAtTime "2024-01-01T00:00:00+00:00"^^xsd:dateTime ;
-    prov:qualifiedAssociation <https://w3id.org/crystalia/data/association/88614619ffeb326072646ed89ef800c7>,
-        <https://w3id.org/crystalia/data/association/c974fe9780bd30c08e460380a04c97b0>,
-        <https://w3id.org/crystalia/data/association/f0893f76a4882250812584e38db72296> ;
-    prov:startedAtTime "2024-01-01T00:00:00+00:00"^^xsd:dateTime ;
-    prov:wasAssociatedWith <https://w3id.org/crystalia/data/agent/2ced5ccb66b39fe55f9507839b0cbd44>,
-        <https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> ;
-    crys:cliOptions "{\"command\": \"run\", \"exclude\": [], \"format\": \"turtle\", \"methods\": [\"glimpse\", \"md5\"], \"workers\": 1}" ;
-    crys:usesMethod <https://w3id.org/crystalia/data/method/5fb7b941e05048131b49a96dbe352fd5>,
-        <https://w3id.org/crystalia/data/method/fbf4322f5a3ea68da5c7cdec281ac14e> ;
-    crys:usesRoot cryd:recorded-item-0001 .
-
-cryd:12ee5786a1c06c3e91accf98c1da81de a crys:Descriptor ;
-    prov:value "2024-01-01T00:00:00+00:00" ;
-    crys:hasType <https://w3id.org/crystalia/dtype/mtime> .
-
-<https://w3id.org/crystalia/data/agent/2ced5ccb66b39fe55f9507839b0cbd44> a prov:Person ;
-    rdfs:label "recorded-operator" .
-
 <https://w3id.org/crystalia/data/method/5fb7b941e05048131b49a96dbe352fd5> a crys:Method ;
     rdfs:label "md5" ;
     crys:parameters "block_size=1:0" .
 
 <https://w3id.org/crystalia/data/method/fbf4322f5a3ea68da5c7cdec281ac14e> a crys:Method ;
     rdfs:label "glimpse" ;
-    crys:parameters """fields=23:filename,size,md5,mtime
-robustness=3:LOW""" .
-
-<https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> a crys:Collector ;
-    rdfs:label "crystalia-collector" ;
-    schema1:softwareVersion "1.0.1" .
+    crys:parameters "fields=23:filename,size,md5,mtime\nrobustness=3:LOW" .
 
 cryd:recorded-item-0001 a crys:Item ;
     rdfs:label "data" ;
-    prov:atLocation <https://w3id.org/crystalia/data/location/cdda22e473b98d45980ce6c074a30aeb> ;
     crys:hasDescriptor cryd:ba793556f4686af45eaca6550e137b04 ;
-    crys:itemKind "directory" .
+    crys:itemKind "directory" ;
+    prov:atLocation <https://w3id.org/crystalia/data/location/cdda22e473b98d45980ce6c074a30aeb> .
 
+cryd:recorded-item-0002 a crys:Item ;
+    rdfs:label "a.txt" ;
+    crys:hasDescriptor cryd:550da901984ebe298950b491da627d92,
+        cryd:77957ab7589246b201fa76b1eaf034c8,
+        cryd:4d6ec2fad9dd1ee8fef83eb3eb5c20bd ;
+    dct:isPartOf cryd:recorded-item-0001 ;
+    crys:itemKind "file" .
+
+cryd:recorded-item-0003 a crys:Item ;
+    rdfs:label "b.txt" ;
+    crys:hasDescriptor cryd:4cf590c42318a076746dbc5af8d07e43,
+        cryd:560ea83b392e7f1fe64a600de7d5ba58,
+        cryd:a9a64ce6fa0acb1c593d2f74cf9bd93c ;
+    dct:isPartOf cryd:recorded-item-0001 ;
+    crys:itemKind "file" .
+
+<https://w3id.org/crystalia/data/survey/fe1d018d-8fb0-4ce8-9ed3-a8b0c07b8f4e> a crys:Survey ;
+    rdfs:label "survey of data at 2024-01-01T00:00:00+00:00" ;
+    prov:startedAtTime "2024-01-01T00:00:00+00:00"^^xsd:dateTime ;
+    prov:endedAtTime "2024-01-01T00:00:00+00:00"^^xsd:dateTime ;
+    prov:wasAssociatedWith <https://w3id.org/crystalia/data/agent/2ced5ccb66b39fe55f9507839b0cbd44>,
+        <https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> ;
+    prov:qualifiedAssociation <https://w3id.org/crystalia/data/association/f0893f76a4882250812584e38db72296>,
+        <https://w3id.org/crystalia/data/association/c974fe9780bd30c08e460380a04c97b0>,
+        <https://w3id.org/crystalia/data/association/88614619ffeb326072646ed89ef800c7> ;
+    prov:atLocation <https://w3id.org/crystalia/data/location/065928d643cae100c088ec168738bc9c> ;
+    crys:usesMethod <https://w3id.org/crystalia/data/method/fbf4322f5a3ea68da5c7cdec281ac14e>,
+        <https://w3id.org/crystalia/data/method/5fb7b941e05048131b49a96dbe352fd5> ;
+    crys:usesRoot cryd:recorded-item-0001 ;
+    crys:cliOptions "{\"command\": \"run\", \"exclude\": [], \"format\": \"turtle\", \"methods\": [\"glimpse\", \"md5\"], \"workers\": 1}" ;
+    schema:runtimePlatform "Python 3.13.7" .
