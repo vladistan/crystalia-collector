@@ -1,3 +1,6 @@
+import hashlib
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import httpx
@@ -106,3 +109,152 @@ def write_ntriples(folder, name="survey.nt"):
     path = folder / name
     path.write_text("".join(f"{q.subject} {q.predicate} {q.object} .\n" for q in quads), encoding="utf-8")
     return path
+
+
+HEADER = (
+    "@prefix crys: <https://w3id.org/crystalia/> .\n"
+    "@prefix dct: <http://purl.org/dc/terms/> .\n"
+    "@prefix prov: <http://www.w3.org/ns/prov#> .\n"
+    "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+    "@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n"
+    "<https://w3id.org/crystalia/data/c1> a crys:Catalog ;\n"
+    "  dct:conformsTo <https://w3id.org/crystalia/schema/4.0.0> ;\n"
+    "  prov:wasGeneratedBy <https://w3id.org/crystalia/data/s1> .\n"
+    "<https://w3id.org/crystalia/data/s1> a crys:Survey ;\n"
+    '  prov:endedAtTime "2026-01-01T00:00:00+00:00"^^xsd:dateTime .\n'
+)
+
+
+def write_big_survey(folder, megabytes=None, size=None, name="big.ttl"):
+    """Write a valid survey followed by Item lines until the file reaches the size."""
+    limit = size if size is not None else int(megabytes * 1024 * 1024)
+    path = folder / name
+    with path.open("w", encoding="utf-8") as out:
+        out.write(HEADER)
+        number = 0
+        while out.tell() < limit:
+            out.write(f'<https://w3id.org/crystalia/data/i/{number:09d}> a crys:Item ; rdfs:label "item {number}" .\n')
+            number += 1
+    return path
+
+
+def expected_body(path):
+    """The N-Triples a push must send: every triple but the end time."""
+    quads = pyoxigraph.parse(path=str(path), format=pyoxigraph.RdfFormat.TURTLE)
+    kept = [f"{q.subject} {q.predicate} {q.object} .\n" for q in quads if not q.predicate.value.endswith("endedAtTime")]
+    return "".join(kept).encode()
+
+
+class Attempt:
+    """One body upload seen by DigestServer."""
+
+    def __init__(self):
+        self.chunks = []
+        self.size = 0
+        self.kept = b""
+        self.digest = hashlib.md5(usedforsecurity=False)
+
+    def add(self, data, keep):
+        self.chunks.append(len(data))
+        self.size += len(data)
+        self.digest.update(data)
+        if keep:
+            self.kept += data
+
+
+class DigestServer:
+    """A loopback store that demands HTTP digest auth and records each body upload."""
+
+    def __init__(self, stale_first_post=False, keep_body=False):
+        self.attempts = []
+        self.stale_pending = stale_first_post
+        self.keep_body = keep_body
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                return None
+
+            def do_POST(self):
+                outer.serve(self)
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.httpd.server_address[1]
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.thread.join()
+
+    def profile(self, **over):
+        base = f"http://127.0.0.1:{self.port}"
+        values = {
+            "url": f"{base}/query",
+            "update_url": f"{base}/update",
+            "gsp_url": f"{base}/store",
+            "auth_type": "digest",
+            "username": "u",
+            "password": "pw",
+            "upload_timeout": 60.0,
+        }
+        values.update(over)
+        return make_profile(**values)
+
+    def serve(self, handler):
+        attempt = Attempt()
+        self.drain(handler, attempt)
+        authorised = handler.headers.get("Authorization") is not None
+        is_upload = handler.path.startswith("/store")
+        if not authorised:
+            self.challenge(handler, "n1", "")
+        elif is_upload and self.stale_pending:
+            self.stale_pending = False
+            self.attempts.append(attempt)
+            self.challenge(handler, "n2", ", stale=true")
+        elif is_upload:
+            self.attempts.append(attempt)
+            self.reply(handler, 204, b"", "text/plain")
+        elif attempt.size and b"COUNT" in attempt.kept:
+            self.reply(handler, 200, COUNT_REPLY, "application/sparql-results+json")
+        elif attempt.size and b"ASK" in attempt.kept:
+            self.reply(handler, 200, b'{"head":{},"boolean":true}', "application/sparql-results+json")
+        else:
+            self.reply(handler, 204, b"", "text/plain")
+
+    def drain(self, handler, attempt):
+        keep = self.keep_body or not handler.path.startswith("/store")
+        if handler.headers.get("Transfer-Encoding") == "chunked":
+            while size := int(handler.rfile.readline().strip() or b"0", 16):
+                attempt.add(handler.rfile.read(size), keep)
+                handler.rfile.readline()
+            handler.rfile.readline()
+            return
+        left = int(handler.headers.get("Content-Length", "0"))
+        while left:
+            data = handler.rfile.read(min(65536, left))
+            attempt.add(data, keep)
+            left -= len(data)
+
+    def challenge(self, handler, nonce, extra):
+        handler.send_response(401)
+        header = f'Digest realm="r", nonce="{nonce}", qop="auth", algorithm=MD5, opaque="o"{extra}'
+        handler.send_header("WWW-Authenticate", header)
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+
+    def reply(self, handler, status, body, kind):
+        handler.send_response(status)
+        handler.send_header("Content-Type", kind)
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+
+COUNT_REPLY = b'{"head":{"vars":["n"]},"results":{"bindings":[{"n":{"type":"literal","value":"0"}}]}}'

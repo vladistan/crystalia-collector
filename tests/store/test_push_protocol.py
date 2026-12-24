@@ -96,7 +96,7 @@ def test_post_goes_to_default_graph_as_ntriples(tmp_path, temp_dir, monkeypatch)
     assert request.headers["content-type"] == "application/n-triples"
 
 
-def test_body_is_a_seekable_reader(tmp_path, temp_dir, monkeypatch):
+def test_body_restarts_at_byte_zero_on_every_iteration(tmp_path, temp_dir, monkeypatch):
     path = write_survey(tmp_path)
     fake = FakeStore()
     client = fake.client()
@@ -104,19 +104,13 @@ def test_body_is_a_seekable_reader(tmp_path, temp_dir, monkeypatch):
     facts = []
 
     def spy(body, *args, **kwargs):
-        facts.append(body.seekable() and body.readable())
-        first = body.read(10)
-        facts.append(body.tell() == 10)
-        body.seek(0)
-        facts.append(body.read(10) == first)
-        body.seek(0)
-        facts.append(b"".join(body).startswith(first))
-        body.seek(0)
+        facts.append(hasattr(body, "read"))
+        facts.append(b"".join(body) == b"".join(body))
         return original(body, *args, **kwargs)
 
     monkeypatch.setattr(client, "gsp_post", spy)
     push(path, client.profile, client=client)
-    assert facts == [True, True, True, True]
+    assert facts == [False, True]
     assert posted_triples(fake)
 
 

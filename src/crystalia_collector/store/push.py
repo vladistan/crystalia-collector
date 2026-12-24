@@ -97,8 +97,19 @@ class _Reader(io.BufferedIOBase):
         return position
 
     def __iter__(self) -> Iterator[bytes]:
+        self.seek(0)
         while chunk := self.read(CHUNK):
             yield chunk
+
+
+class _Replay:
+    """Body that restarts at byte 0 on every send; httpx never rewinds."""
+
+    def __init__(self, reader: _Reader) -> None:
+        self._reader = reader
+
+    def __iter__(self) -> Iterator[bytes]:
+        return iter(self._reader)
 
 
 @dataclass
@@ -120,6 +131,8 @@ class _Facts:
         if not isinstance(subject, pyoxigraph.NamedNode):
             return
         if name == RDF_TYPE and isinstance(obj, pyoxigraph.NamedNode):
+            if obj.value not in (CATALOG, SURVEY):
+                return
             self.types.setdefault(obj.value, set()).add(subject.value)
         elif name == CONFORMS_TO:
             self.conforms.setdefault(subject.value, []).append(str(getattr(obj, "value", obj)))
@@ -256,7 +269,7 @@ def _transfer(
             return _failure(ping, path)
         with body_path.open("rb") as body:
             reader = _Reader(body, body_path.stat().st_size, "sending", progress, cancel)
-            posted = client.gsp_post(reader, content_type="application/n-triples")
+            posted = client.gsp_post(_Replay(reader), content_type="application/n-triples")
     if isinstance(posted, StoreError):
         return _failure(posted, path)
     end = checked.end_time
