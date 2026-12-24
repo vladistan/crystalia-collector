@@ -1,0 +1,223 @@
+@prefix cryd: <https://w3id.org/crystalia/data/> .
+@prefix crys: <https://w3id.org/crystalia/> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema1: <http://schema.org/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+cryd:29478ce4-39ab-5d85-b0d0-2bb81b959141 a crys:Item ;
+    rdfs:label "small.bin" ;
+    dct:isPartOf cryd:e045f606-6338-5c86-b527-fb7e494dbece ;
+    crys:hasDescriptor cryd:273211eb44a631959a0824fd5c26f164,
+        cryd:58f3e7ec148040aab5f13756dafa6d5f ;
+    crys:itemKind "file" .
+
+cryd:848e6d1a-99d8-58f9-8194-398c9979ad4a a crys:Item ;
+    rdfs:label "big.bin" ;
+    dct:isPartOf cryd:e045f606-6338-5c86-b527-fb7e494dbece ;
+    crys:hasDescriptor cryd:978e45ca63791c1495a535dca90a5d77,
+        cryd:ef913570a8433cede13a1d6a6f793cdf ;
+    crys:itemKind "file" .
+
+cryd:923d25f8-97ee-5e07-8355-db91033674e9 a crys:Item ;
+    rdfs:label "archive.zip" ;
+    dct:isPartOf cryd:e045f606-6338-5c86-b527-fb7e494dbece ;
+    crys:hasDescriptor cryd:4271d3bdefa7c557116311873507b2b6,
+        cryd:4d78c290207e2645300f191962885df6,
+        cryd:c018a5dc01e62b7a9613133f943a1aeb,
+        cryd:fa2fcca725bf371601e02e2701fac3c3 ;
+    crys:itemKind "file" .
+
+<https://w3id.org/crystalia/data/catalog/b1ee9d87-1ca2-5ba3-9bf5-e1da3ecb950b> a crys:Catalog ;
+    rdfs:label "bookend_tree" ;
+    dct:conformsTo <https://w3id.org/crystalia/schema/4.0.0> ;
+    prov:wasGeneratedBy <https://w3id.org/crystalia/data/survey/b1ee9d87-1ca2-5ba3-9bf5-e1da3ecb950b> ;
+    crys:descriptorCount 38 ;
+    crys:hasRoot cryd:e045f606-6338-5c86-b527-fb7e494dbece ;
+    crys:itemCount 4 .
+
+cryd:01f249e5b12d93e1a13da299dffa85d1 a crys:Descriptor ;
+    prov:value "714" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/file-size> .
+
+cryd:0cc31a0b7ba424045f162da7cc815523 a crys:Descriptor ;
+    prov:value "8fb2ec6be1402d8386780eb0837d07d4" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/md5-region> ;
+    crys:length 16384 ;
+    crys:offset 23616 .
+
+cryd:243cd1e253d3f7f133dbbce43c73512f a crys:Descriptor ;
+    prov:value "40000" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/file-size> .
+
+cryd:3348170d106a7c835043f3a3157455c2 a crys:Descriptor ;
+    prov:value "f941f6dd6f97ebbc23826e7395e69329" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/md5-region> ;
+    crys:length 714 ;
+    crys:offset 0 .
+
+cryd:4271d3bdefa7c557116311873507b2b6 a crys:Descriptor ;
+    prov:value "archive.zip" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
+
+cryd:465454db9bda35a7279cc0bcbe095f1a a crys:Descriptor ;
+    prov:value "99be2bc7ad1238695048d120e8ae04c5" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/md5-region> ;
+    crys:length 12000 ;
+    crys:offset 0 .
+
+cryd:4d78c290207e2645300f191962885df6 a crys:Descriptor ;
+    prov:value "e73fdabb2eea45cd94688712e75e5881" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/zip-cd> ;
+    crys:length 54 .
+
+cryd:58f3e7ec148040aab5f13756dafa6d5f a crys:Descriptor ;
+    prov:value "small.bin" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
+
+cryd:7b1f4d46f48812d975dea56ba8450a06 a crys:Descriptor ;
+    prov:value "f94693d5955bd6f1fb654dda51bc2e69" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/md5-region> ;
+    crys:length 16384 ;
+    crys:offset 0 .
+
+cryd:7c607efe130ecad1fddc79320de7cb48 a crys:Descriptor ;
+    prov:value "zip" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/format> .
+
+cryd:8da725626e948aba629539a42114985c a crys:Descriptor ;
+    prov:value "8da725626e948aba629539a42114985c" ;
+    crys:hasDescriptor cryd:273211eb44a631959a0824fd5c26f164,
+        cryd:c018a5dc01e62b7a9613133f943a1aeb,
+        cryd:ef913570a8433cede13a1d6a6f793cdf ;
+    crys:hasType <https://w3id.org/crystalia/dtype/bookend-dir-weak> .
+
+cryd:978e45ca63791c1495a535dca90a5d77 a crys:Descriptor ;
+    prov:value "big.bin" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
+
+<https://w3id.org/crystalia/data/association/50f4e4c74e741e683ab64f4f68a57031> a prov:Association ;
+    rdfs:label "crystalia-collector as collector following zip-manifest" ;
+    prov:agent <https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> ;
+    prov:hadPlan <https://w3id.org/crystalia/data/method/288d21a55b19eaf14b0b978382b14f97> ;
+    prov:hadRole <https://w3id.org/crystalia/data/role/a729e03dda891b3f0e6f3a78539e6f53> .
+
+<https://w3id.org/crystalia/data/association/5bb8b0a0b3b233e59069621417915614> a prov:Association ;
+    rdfs:label "crystalia-collector as collector following bookend" ;
+    prov:agent <https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> ;
+    prov:hadPlan <https://w3id.org/crystalia/data/method/9d7708b253c80c94a232f82a43e36ef7> ;
+    prov:hadRole <https://w3id.org/crystalia/data/role/a729e03dda891b3f0e6f3a78539e6f53> .
+
+<https://w3id.org/crystalia/data/association/8913ee2d16c3778baa4e16be97d64b54> a prov:Association ;
+    rdfs:label "crystalia-collector as collector following bookend-dir" ;
+    prov:agent <https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> ;
+    prov:hadPlan <https://w3id.org/crystalia/data/method/c3261032ba95fc345967a99eba3ae737> ;
+    prov:hadRole <https://w3id.org/crystalia/data/role/a729e03dda891b3f0e6f3a78539e6f53> .
+
+<https://w3id.org/crystalia/data/association/906d442203093fd79e6a4339e063e682> a prov:Association ;
+    rdfs:label "crystalia-collector as collector following zip-cd" ;
+    prov:agent <https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> ;
+    prov:hadPlan <https://w3id.org/crystalia/data/method/6995541fd8e4452de855f09acde00771> ;
+    prov:hadRole <https://w3id.org/crystalia/data/role/a729e03dda891b3f0e6f3a78539e6f53> .
+
+<https://w3id.org/crystalia/data/association/e0840a4adf72cbb1d37494354f4ff809> a prov:Association ;
+    rdfs:label "fixture-user as operator" ;
+    prov:agent <https://w3id.org/crystalia/data/agent/700b2adf0d2dfcf31f16cb3498f28f25> ;
+    prov:hadRole <https://w3id.org/crystalia/data/role/664475a053b22946198246cf70a9959f> .
+
+cryd:ba793556f4686af45eaca6550e137b04 a crys:Descriptor ;
+    prov:value "." ;
+    crys:hasType <https://w3id.org/crystalia/dtype/relpath> .
+
+cryd:c307ccf6a0cc713e7f8b71340cfaa858 a crys:Descriptor ;
+    prov:value "12000" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/file-size> .
+
+cryd:fa2fcca725bf371601e02e2701fac3c3 a crys:Descriptor ;
+    prov:value "fa2fcca725bf371601e02e2701fac3c3" ;
+    crys:hasDescriptor cryd:01f249e5b12d93e1a13da299dffa85d1,
+        cryd:3348170d106a7c835043f3a3157455c2,
+        cryd:7c607efe130ecad1fddc79320de7cb48 ;
+    crys:hasType <https://w3id.org/crystalia/dtype/bookend-strong> .
+
+<https://w3id.org/crystalia/data/location/c548f84ba23e8d7b44b811b00d14ace7> a crys:StorageLocation ;
+    rdfs:label "file:///synthetic/bookend_tree" ;
+    crys:locator <file:///synthetic/bookend_tree> .
+
+<https://w3id.org/crystalia/data/location/d08f76bf904d9c659fc5ae40c3a8f53b> a crys:Host ;
+    rdfs:label "fixture-host" .
+
+<https://w3id.org/crystalia/data/survey/b1ee9d87-1ca2-5ba3-9bf5-e1da3ecb950b> a crys:Survey ;
+    rdfs:label "survey of bookend_tree at 2026-01-02T03:04:05+00:00" ;
+    schema1:runtimePlatform "Python 3.13.0" ;
+    prov:atLocation <https://w3id.org/crystalia/data/location/d08f76bf904d9c659fc5ae40c3a8f53b> ;
+    prov:endedAtTime "2026-01-02T03:04:05+00:00"^^xsd:dateTime ;
+    prov:qualifiedAssociation <https://w3id.org/crystalia/data/association/50f4e4c74e741e683ab64f4f68a57031>,
+        <https://w3id.org/crystalia/data/association/5bb8b0a0b3b233e59069621417915614>,
+        <https://w3id.org/crystalia/data/association/8913ee2d16c3778baa4e16be97d64b54>,
+        <https://w3id.org/crystalia/data/association/906d442203093fd79e6a4339e063e682>,
+        <https://w3id.org/crystalia/data/association/e0840a4adf72cbb1d37494354f4ff809> ;
+    prov:startedAtTime "2026-01-02T03:04:05+00:00"^^xsd:dateTime ;
+    prov:wasAssociatedWith <https://w3id.org/crystalia/data/agent/700b2adf0d2dfcf31f16cb3498f28f25>,
+        <https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> ;
+    crys:cliOptions "{\"command\": \"run\", \"exclude\": [], \"format\": \"turtle\", \"methods\": [\"bookend\", \"zip-cd\", \"zip-manifest\", \"bookend-dir\"], \"workers\": 1}" ;
+    crys:usesMethod <https://w3id.org/crystalia/data/method/288d21a55b19eaf14b0b978382b14f97>,
+        <https://w3id.org/crystalia/data/method/6995541fd8e4452de855f09acde00771>,
+        <https://w3id.org/crystalia/data/method/9d7708b253c80c94a232f82a43e36ef7>,
+        <https://w3id.org/crystalia/data/method/c3261032ba95fc345967a99eba3ae737> ;
+    crys:usesRoot cryd:e045f606-6338-5c86-b527-fb7e494dbece .
+
+cryd:273211eb44a631959a0824fd5c26f164 a crys:Descriptor ;
+    prov:value "273211eb44a631959a0824fd5c26f164" ;
+    crys:hasDescriptor cryd:465454db9bda35a7279cc0bcbe095f1a,
+        cryd:8e48ac28f202fe0e9f6d4b8ca2f58d11,
+        cryd:c307ccf6a0cc713e7f8b71340cfaa858 ;
+    crys:hasType <https://w3id.org/crystalia/dtype/bookend-strong> .
+
+cryd:8e48ac28f202fe0e9f6d4b8ca2f58d11 a crys:Descriptor ;
+    prov:value "" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/format> .
+
+<https://w3id.org/crystalia/data/agent/700b2adf0d2dfcf31f16cb3498f28f25> a prov:Person ;
+    rdfs:label "fixture-user" .
+
+cryd:c018a5dc01e62b7a9613133f943a1aeb a crys:Descriptor ;
+    prov:value "c6178103e6941d07f24187eccd1af321" ;
+    crys:hasType <https://w3id.org/crystalia/dtype/zip-manifest> .
+
+cryd:ef913570a8433cede13a1d6a6f793cdf a crys:Descriptor ;
+    prov:value "ef913570a8433cede13a1d6a6f793cdf" ;
+    crys:hasDescriptor cryd:0cc31a0b7ba424045f162da7cc815523,
+        cryd:243cd1e253d3f7f133dbbce43c73512f,
+        cryd:7b1f4d46f48812d975dea56ba8450a06,
+        cryd:8e48ac28f202fe0e9f6d4b8ca2f58d11 ;
+    crys:hasType <https://w3id.org/crystalia/dtype/bookend-weak> .
+
+<https://w3id.org/crystalia/data/method/288d21a55b19eaf14b0b978382b14f97> a crys:Method ;
+    rdfs:label "zip-manifest" ;
+    crys:parameters "block_size=5:16384" .
+
+<https://w3id.org/crystalia/data/method/6995541fd8e4452de855f09acde00771> a crys:Method ;
+    rdfs:label "zip-cd" ;
+    crys:parameters "block_size=5:16384" .
+
+<https://w3id.org/crystalia/data/method/9d7708b253c80c94a232f82a43e36ef7> a crys:Method ;
+    rdfs:label "bookend" ;
+    crys:parameters "block_size=5:16384" .
+
+<https://w3id.org/crystalia/data/method/c3261032ba95fc345967a99eba3ae737> a crys:Method ;
+    rdfs:label "bookend-dir" ;
+    crys:parameters "block_size=1:0" .
+
+<https://w3id.org/crystalia/data/agent/c76ac1879124618cd296758813050ddb> a crys:Collector ;
+    rdfs:label "crystalia-collector" ;
+    schema1:softwareVersion "1.0.1" .
+
+cryd:e045f606-6338-5c86-b527-fb7e494dbece a crys:Item ;
+    rdfs:label "bookend_tree" ;
+    prov:atLocation <https://w3id.org/crystalia/data/location/c548f84ba23e8d7b44b811b00d14ace7> ;
+    crys:hasDescriptor cryd:8da725626e948aba629539a42114985c,
+        cryd:ba793556f4686af45eaca6550e137b04 ;
+    crys:itemKind "directory" .
+

@@ -17,3 +17,16 @@ class StoreError:
     status: int | None
     message: str
     engine_reply: str
+
+
+PUSH_KINDS = ("refused", "config", "auth", "unreachable", "timeout", "http", "rejected", "cancelled")
+
+
+@dataclass(frozen=True)
+class PushError:
+    """A failed push, returned as a value; `kind` is one of PUSH_KINDS."""
+
+    kind: str
+    path: str
+    message: str
+    store_error: StoreError | None = None
