@@ -51,6 +51,9 @@ dependencies = [
 keywords = ["knowledge-graph", "provenance", "data-engineering"]
 requires-python = ">=3.13"
 
+[project.optional-dependencies]
+store = ["httpx>=0.27", "pyoxigraph>=0.5.11"]
+
 [project.scripts]
 crystalia-collector = "crystalia_collector.app:app"
 
@@ -89,6 +92,11 @@ warn_no_return = true
 module = "tests.*"
 allow_untyped_defs = true
 disable_error_code = ["attr-defined", "import-untyped", "var-annotated", "no-untyped-def"]
+
+[[tool.mypy.overrides]]
+# Untyped store tests call typed helpers and narrow result unions by assert
+module = "tests.store.*"
+disable_error_code = ["no-untyped-call", "union-attr", "arg-type"]
 
 [[tool.mypy.overrides]]
 # Vendored generated / fork code (see src/*/VENDORED.md) — do not type-check;
