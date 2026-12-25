@@ -183,11 +183,11 @@ def _judge(facts: _Facts) -> _Checked | str:
     survey = lead if lead in surveys else min(surveys)
     ends = facts.ends.get(survey, [])
     if not ends:
-        return f"survey {survey} has no prov:endedAtTime; let the harvest finish, then push again"
+        return "the survey has no prov:endedAtTime; let the harvest finish, then push again"
     if len(ends) > 1:
-        return f"survey {survey} has more than one prov:endedAtTime; reharvest the source"
+        return "the survey has more than one prov:endedAtTime; reharvest the source"
     if not isinstance(ends[0].object, pyoxigraph.Literal):
-        return f"prov:endedAtTime of survey {survey} must be a literal"
+        return "prov:endedAtTime of the survey must be a literal"
     return _Checked(pyoxigraph.NamedNode(survey), ends[0])
 
 
