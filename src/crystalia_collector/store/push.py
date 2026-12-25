@@ -34,14 +34,11 @@ CATALOG = f"{CRYS}Catalog"
 SURVEY = f"{CRYS}Survey"
 ENDED_AT = f"{PROV}endedAtTime"
 GENERATED_BY = f"{PROV}wasGeneratedBy"
-ITEM = f"{CRYS}Item"
 VERSION = re.compile(r"/schema/(\d+)\.")
 BATCH_TRIPLES = 10_000
 MAX_IN_FLIGHT = 5
 DELETE_TRIPLES = 1_000
 POLL_SECONDS = 0.1
-ITEM_TAIL = f"<{ITEM}> .\n".encode()
-TYPE_MARK = f" <{RDF_TYPE}> ".encode()
 
 type Progress = Callable[[str, int, int], None]
 type Cancel = Callable[[], bool]
@@ -69,7 +66,7 @@ class PushResult:
 
 @dataclass(frozen=True)
 class PushCancelled:
-    """A push stopped on request; the sent survey-owned triples are deleted."""
+    """A push stopped on request; the sent survey and catalog triples are deleted."""
 
     path: str
     triples_sent: int
@@ -375,15 +372,6 @@ def _delete_text(lines: list[bytes]) -> str:
     return "DELETE DATA {\n" + b"".join(lines).decode() + "}"
 
 
-def _item_subjects(body_path: Path) -> set[bytes]:
-    items: set[bytes] = set()
-    with body_path.open("rb") as handle:
-        for line in handle:
-            if line.endswith(ITEM_TAIL) and TYPE_MARK in line:
-                items.add(line.split(b" ", 1)[0])
-    return items
-
-
 def _owned_lines(body_path: Path, end: int, subjects: AbstractSet[bytes]) -> Iterator[bytes]:
     position = 0
     with body_path.open("rb") as handle:
@@ -398,14 +386,13 @@ def _owned_lines(body_path: Path, end: int, subjects: AbstractSet[bytes]) -> Ite
 def _cleanup(
     client: StoreClient, body_path: Path, end: int, owned: frozenset[bytes], progress: Progress | None
 ) -> int | StoreError:
-    subjects = owned | _item_subjects(body_path)
     total = 0
-    for _ in _owned_lines(body_path, end, subjects):
+    for _ in _owned_lines(body_path, end, owned):
         total += 1
     deleted = 0
     chunk: list[bytes] = []
     _note(progress, "deleting", 0, total)
-    for line in _owned_lines(body_path, end, subjects):
+    for line in _owned_lines(body_path, end, owned):
         chunk.append(line)
         if len(chunk) == DELETE_TRIPLES:
             failed = client.update(_delete_text(chunk), "cleanup")

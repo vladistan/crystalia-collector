@@ -98,28 +98,29 @@ def test_an_unexpected_exception_still_removes_the_body(tmp_path, temp_dir):
     assert "update" not in fake.kinds()
 
 
-ITEM = "<https://w3id.org/crystalia/Item>"
+CATALOG_IRI_2 = "https://w3id.org/crystalia/data/c2"
+SURVEY_IRI_2 = "https://w3id.org/crystalia/data/s2"
+SHARED_SUBJECTS = ("/data/i/", SHARED)
 
 
-def owned_subjects(triples):
-    items = {s for s, _, o in triples if o == ITEM}
-    return items | {f"<{SURVEY_IRI}>", f"<{CATALOG_IRI}>"}
+def owned_subjects():
+    return {f"<{SURVEY_IRI}>", f"<{CATALOG_IRI}>"}
 
 
 def assert_cancel_deletes_exactly_the_sent_owned_triples(tmp_path):
-    path = write_sized(tmp_path, 25_000)
+    path = write_sized(tmp_path, 25_000, notes=2_500)
     fake = FakeStore()
     preload_second_survey(fake)
     before = fake.triples()
     seen = []
     result = run(path, fake, progress=lambda *step: seen.append(step), cancel=lambda: "post" in fake.kinds())
     sent = set().union(*(parse_nt(body) for body in fake.bodies("post")))
-    mine = owned_subjects(file_triples(path))
+    mine = owned_subjects()
     gone = {t for t in sent if t[0] in mine}
     deletes = fake.bodies("update")
     assert isinstance(result, PushCancelled)
     assert result.triples_sent == sum(body.count(b"\n") for body in fake.bodies("post"))
-    assert result.triples_deleted == len(gone) > 1000
+    assert result.triples_deleted == len(gone) > 2_500
     assert len(deletes) == math.ceil(len(gone) / 1000)
     assert all(text.startswith("DELETE DATA {") for text in deletes)
     assert not any("DELETE WHERE" in text for text in deletes)
@@ -135,14 +136,48 @@ def test_cancel_deletes_exactly_the_sent_survey_owned_triples(tmp_path, temp_dir
     assert list(temp_dir.iterdir()) == []
 
 
+def assert_cancel_spares_the_other_survey(tmp_path):
+    first = write_sized(tmp_path, 25_000, name="a.ttl", tag="1")
+    second = write_sized(tmp_path, 25_000, name="b.ttl", tag="2")
+    assert CATALOG_IRI != CATALOG_IRI_2
+    fake = FakeStore()
+    assert isinstance(run(first, fake), PushResult)
+    kept = fake.triples()
+    posted = len(fake.bodies("post"))
+    assert kept >= {t for t in file_triples(first) if not t[1].endswith("endedAtTime>")}
+    result = run(second, fake, cancel=lambda: len(fake.bodies("post")) > posted)
+    assert isinstance(result, PushCancelled)
+    deletes = fake.bodies("update")
+    assert deletes
+    touched = [text for text in deletes if any(mark in text for mark in SHARED_SUBJECTS)]
+    assert not touched, "a delete touched shared subjects"
+    assert not any("DELETE WHERE" in text for text in deletes)
+    assert kept <= fake.triples(), "a triple of the first survey is gone"
+    left = {t[0] for t in fake.triples()}
+    assert not {f"<{SURVEY_IRI_2}>", f"<{CATALOG_IRI_2}>"} & left, "the second survey node is left"
+
+
+def test_cancel_spares_items_and_descriptors_shared_with_another_survey(tmp_path, temp_dir):
+    assert_cancel_spares_the_other_survey(tmp_path)
+    assert list(temp_dir.iterdir()) == []
+
+
 def delete_where(lines):
     return "DELETE WHERE {" + b"".join(lines).decode() + "}"
 
 
-@pytest.mark.parametrize(
-    "defect",
-    ["skip-cleanup", "delete-shared", "delete-where"],
-)
+def also_items(subject, subjects):
+    return subject in subjects or b"/data/i/" in subject
+
+
+MESSAGES = {
+    "skip-cleanup": r"assert 0 == 2505",
+    "delete-shared": r"assert 25000 == 2505",
+    "delete-where": r"assert False",
+}
+
+
+@pytest.mark.parametrize("defect", list(MESSAGES))
 def test_planted_defects_fail_the_cleanup_check(tmp_path, temp_dir, monkeypatch, defect):
     if defect == "skip-cleanup":
         monkeypatch.setattr(push_module, "_cleanup", lambda *args, **kwargs: 0)
@@ -150,8 +185,14 @@ def test_planted_defects_fail_the_cleanup_check(tmp_path, temp_dir, monkeypatch,
         monkeypatch.setattr(push_module, "_is_owned", lambda subject, subjects: True)
     else:
         monkeypatch.setattr(push_module, "_delete_text", delete_where)
-    with pytest.raises(AssertionError):
+    with pytest.raises(AssertionError, match=MESSAGES[defect]):
         assert_cancel_deletes_exactly_the_sent_owned_triples(tmp_path)
+
+
+def test_a_cleanup_that_deletes_items_fails_the_shared_item_check(tmp_path, temp_dir, monkeypatch):
+    monkeypatch.setattr(push_module, "_is_owned", also_items)
+    with pytest.raises(AssertionError, match="touched shared subjects"):
+        assert_cancel_spares_the_other_survey(tmp_path)
 
 
 def test_a_failed_delete_returns_the_store_error_and_removes_the_body(tmp_path, temp_dir):

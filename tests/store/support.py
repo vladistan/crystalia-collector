@@ -112,18 +112,28 @@ def write_ntriples(folder, name="survey.nt"):
     return path
 
 
-HEADER = (
+PREFIXES = (
     "@prefix crys: <https://w3id.org/crystalia/> .\n"
     "@prefix dct: <http://purl.org/dc/terms/> .\n"
     "@prefix prov: <http://www.w3.org/ns/prov#> .\n"
     "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
     "@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n"
-    "<https://w3id.org/crystalia/data/c1> a crys:Catalog ;\n"
-    "  dct:conformsTo <https://w3id.org/crystalia/schema/4.0.0> ;\n"
-    "  prov:wasGeneratedBy <https://w3id.org/crystalia/data/s1> .\n"
-    "<https://w3id.org/crystalia/data/s1> a crys:Survey ;\n"
-    '  prov:endedAtTime "2026-01-01T00:00:00+00:00"^^xsd:dateTime .\n'
 )
+
+
+def header(tag="1"):
+    """Survey and catalog heads whose IRIs end in `tag`."""
+    return (
+        PREFIXES
+        + f"<https://w3id.org/crystalia/data/c{tag}> a crys:Catalog ;\n"
+        + "  dct:conformsTo <https://w3id.org/crystalia/schema/4.0.0> ;\n"
+        + f"  prov:wasGeneratedBy <https://w3id.org/crystalia/data/s{tag}> .\n"
+        + f"<https://w3id.org/crystalia/data/s{tag}> a crys:Survey ;\n"
+        + '  prov:endedAtTime "2026-01-01T00:00:00+00:00"^^xsd:dateTime .\n'
+    )
+
+
+HEADER = header()
 
 
 def write_big_survey(folder, megabytes=None, size=None, name="big.ttl"):
@@ -267,14 +277,17 @@ CATALOG_IRI = "https://w3id.org/crystalia/data/c1"
 ITEM_IRI = "https://w3id.org/crystalia/data/i/{:09d}"
 
 
-def write_sized(folder, triples, name="sized.ttl"):
+def write_sized(folder, triples, name="sized.ttl", tag="1", notes=0):
     """Write a survey whose push body holds exactly `triples` triples, one shared descriptor first."""
-    items, extra = divmod(triples - 7, 2)
+    items, extra = divmod(triples - 7 - notes, 2)
     path = folder / name
+    survey = f"https://w3id.org/crystalia/data/s{tag}"
     with path.open("w", encoding="utf-8") as out:
-        out.write(HEADER)
+        out.write(header(tag))
+        for number in range(notes):
+            out.write(f'<{survey}> rdfs:comment "note {number}" .\n')
         if extra:
-            out.write(f'<{SURVEY_IRI}> rdfs:comment "extra" .\n')
+            out.write(f'<{survey}> rdfs:comment "extra" .\n')
         out.write(f'<{SHARED}> a crys:Descriptor ; rdfs:label "shared" .\n')
         for number in range(items):
             link = f" ; crys:hasDescriptor <{SHARED}>" if number == 0 else ""

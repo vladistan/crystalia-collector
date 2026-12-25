@@ -231,12 +231,14 @@ def assert_signal_runs_cleanup(tmp_path, number, prelude=""):
     assert proc.returncode == 12, f"exit {proc.returncode}: {stderr}"
     assert lines[-1]["type"] == "cancelled"
     assert lines[-1]["triples_sent"] >= 10_000
-    assert lines[-1]["triples_deleted"] > 0
+    assert 0 < lines[-1]["triples_deleted"] < 20
     assert updates
     assert all(text.startswith("DELETE DATA {") for text in updates)
     assert not any("DELETE WHERE" in text for text in updates)
     assert f"<{SHARED}>" in left
-    assert not any("/data/i/" in subject for subject in left)
+    assert not {"<https://w3id.org/crystalia/data/s1>", "<https://w3id.org/crystalia/data/c1>"} & left
+    assert any("/data/i/" in subject for subject in left)
+    assert not any("/data/i/" in text for text in updates)
     assert not any(line["type"] == "result" for line in lines)
 
 
