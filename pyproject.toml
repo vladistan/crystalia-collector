@@ -95,7 +95,7 @@ disable_error_code = ["attr-defined", "import-untyped", "var-annotated", "no-unt
 
 [[tool.mypy.overrides]]
 # Untyped store tests call typed helpers and narrow result unions by assert
-module = "tests.store.*"
+module = ["tests.store.*", "tests.test_cli_push"]
 disable_error_code = ["no-untyped-call", "union-attr", "arg-type"]
 
 [[tool.mypy.overrides]]

@@ -50,9 +50,9 @@ def test_large_push_keeps_memory_bounded(tmp_path, temp_dir):
         finally:
             tracemalloc.stop()
     assert isinstance(result, PushResult)
-    (attempt,) = server.attempts
-    assert attempt.size > 8 * ONE_MIB
-    assert max(attempt.chunks) < ONE_MIB
+    assert len(server.attempts) > 1
+    assert sum(attempt.size for attempt in server.attempts) > 8 * ONE_MIB
+    assert max(max(attempt.chunks) for attempt in server.attempts) < ONE_MIB
     assert peak < 8 * ONE_MIB
 
 

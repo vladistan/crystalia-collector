@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import io
 import os
+import queue
 import re
 import tempfile
 import time
 from collections.abc import Callable, Iterator
+from collections.abc import Set as AbstractSet
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,7 +34,14 @@ CATALOG = f"{CRYS}Catalog"
 SURVEY = f"{CRYS}Survey"
 ENDED_AT = f"{PROV}endedAtTime"
 GENERATED_BY = f"{PROV}wasGeneratedBy"
+ITEM = f"{CRYS}Item"
 VERSION = re.compile(r"/schema/(\d+)\.")
+BATCH_TRIPLES = 10_000
+MAX_IN_FLIGHT = 5
+DELETE_TRIPLES = 1_000
+POLL_SECONDS = 0.1
+ITEM_TAIL = f"<{ITEM}> .\n".encode()
+TYPE_MARK = f" <{RDF_TYPE}> ".encode()
 
 type Progress = Callable[[str, int, int], None]
 type Cancel = Callable[[], bool]
@@ -57,8 +67,17 @@ class PushResult:
     duration_ms: float
 
 
+@dataclass(frozen=True)
+class PushCancelled:
+    """A push stopped on request; the sent survey-owned triples are deleted."""
+
+    path: str
+    triples_sent: int
+    triples_deleted: int
+
+
 class _CancelledError(Exception):
-    """The caller asked to stop."""
+    """Raised by `_Reader.read` when the cancel flag is set; `push` catches it."""
 
 
 class _Reader(io.BufferedIOBase):
@@ -102,14 +121,30 @@ class _Reader(io.BufferedIOBase):
             yield chunk
 
 
-class _Replay:
-    """Body that restarts at byte 0 on every send; httpx never rewinds."""
+@dataclass(frozen=True)
+class _Batch:
+    start: int
+    end: int
+    triples: int
 
-    def __init__(self, reader: _Reader) -> None:
-        self._reader = reader
+
+class _Slice:
+    """One batch of the body file; every iteration restarts at its first byte."""
+
+    def __init__(self, path: Path, batch: _Batch) -> None:
+        self._path = path
+        self._batch = batch
 
     def __iter__(self) -> Iterator[bytes]:
-        return iter(self._reader)
+        left = self._batch.end - self._batch.start
+        with self._path.open("rb") as handle:
+            handle.seek(self._batch.start)
+            while left > 0:
+                data = handle.read(min(CHUNK, left))
+                if not data:
+                    return
+                left -= len(data)
+                yield data
 
 
 @dataclass
@@ -146,6 +181,7 @@ class _Facts:
 class _Checked:
     survey: pyoxigraph.NamedNode
     end_time: pyoxigraph.Triple
+    owned: frozenset[bytes]
 
 
 def _format(path: Path) -> pyoxigraph.RdfFormat:
@@ -188,7 +224,8 @@ def _judge(facts: _Facts) -> _Checked | str:
         return "the survey has more than one prov:endedAtTime; reharvest the source"
     if not isinstance(ends[0].object, pyoxigraph.Literal):
         return "prov:endedAtTime of the survey must be a literal"
-    return _Checked(pyoxigraph.NamedNode(survey), ends[0])
+    owned = frozenset(f"<{iri}>".encode() for iri in (survey, *catalogs))
+    return _Checked(pyoxigraph.NamedNode(survey), ends[0], owned)
 
 
 def _check(path: Path, size: int, progress: Progress | None, cancel: Cancel | None) -> _Checked | str:
@@ -207,16 +244,24 @@ def _check(path: Path, size: int, progress: Progress | None, cancel: Cancel | No
 
 def _write_body(
     path: Path, size: int, out: BinaryIO, held: pyoxigraph.Triple, progress: Progress | None, cancel: Cancel | None
-) -> int:
-    sent = 0
+) -> list[_Batch]:
+    batches: list[_Batch] = []
+    start = position = count = 0
     with path.open("rb") as handle:
         reader = _Reader(handle, size, "writing", progress, cancel)
         for quad in pyoxigraph.parse(cast(BinaryIO, reader), format=_format(path)):
             if quad.subject == held.subject and quad.predicate == held.predicate:
                 continue
-            out.write(f"{quad.subject} {quad.predicate} {quad.object} .\n".encode())
-            sent += 1
-    return sent
+            line = f"{quad.subject} {quad.predicate} {quad.object} .\n".encode()
+            out.write(line)
+            position += len(line)
+            count += 1
+            if count == BATCH_TRIPLES:
+                batches.append(_Batch(start, position, count))
+                start, count = position, 0
+    if count:
+        batches.append(_Batch(start, position, count))
+    return batches
 
 
 @contextmanager
@@ -251,9 +296,153 @@ def _refused(path: Path, problem: str) -> PushError:
     return PushError("refused", str(path), f"{path}: {problem}")
 
 
+@dataclass
+class _Sent:
+    """What the batch loop did: batches launched, triples confirmed, first error, cancel seen."""
+
+    launched: int = 0
+    confirmed: int = 0
+    error: StoreError | None = None
+    cancelled: bool = False
+
+
+def _note(progress: Progress | None, phase: str, done: int, total: int) -> None:
+    if progress is not None:
+        progress(phase, done, total)
+
+
+def _post(clients: queue.Queue[StoreClient], path: Path, batch: _Batch) -> StoreError | None:
+    client = clients.get()
+    try:
+        return client.gsp_post(_Slice(path, batch), content_type="application/n-triples")
+    finally:
+        clients.put(client)
+
+
+def _send_batches(
+    path: Path, batches: list[_Batch], client: StoreClient, progress: Progress | None, cancel: Cancel | None
+) -> _Sent:
+    sent = _Sent()
+    total = sum(batch.triples for batch in batches)
+    clients: queue.Queue[StoreClient] = queue.Queue()
+    clients.put(client)
+    extras: list[StoreClient] = []
+    running: dict[Future[StoreError | None], _Batch] = {}
+    try:
+        for _ in range(min(MAX_IN_FLIGHT, len(batches)) - 1):
+            extras.append(client.sibling())
+            clients.put(extras[-1])
+        with ThreadPoolExecutor(max_workers=MAX_IN_FLIGHT) as pool:
+            _note(progress, "sending", 0, total)
+            while sent.launched < len(batches) or running:
+                while sent.launched < len(batches) and len(running) < MAX_IN_FLIGHT and _may_launch(sent, cancel):
+                    batch = batches[sent.launched]
+                    running[pool.submit(_post, clients, path, batch)] = batch
+                    sent.launched += 1
+                if not running:
+                    break
+                finished, _ = wait(running, timeout=POLL_SECONDS, return_when=FIRST_COMPLETED)
+                for future in finished:
+                    batch = running.pop(future)
+                    outcome = future.result()
+                    if outcome is not None:
+                        sent.error = sent.error or outcome
+                        continue
+                    sent.confirmed += batch.triples
+                    _note(progress, "sending", sent.confirmed, total)
+    finally:
+        for extra in extras:
+            extra.close()
+    if sent.error is None and not sent.cancelled and cancel is not None and cancel():
+        sent.cancelled = True
+    return sent
+
+
+def _may_launch(sent: _Sent, cancel: Cancel | None) -> bool:
+    if sent.error is not None or sent.cancelled:
+        return False
+    if cancel is not None and cancel():
+        sent.cancelled = True
+        return False
+    return True
+
+
+def _is_owned(subject: bytes, subjects: AbstractSet[bytes]) -> bool:
+    return subject in subjects
+
+
+def _delete_text(lines: list[bytes]) -> str:
+    return "DELETE DATA {\n" + b"".join(lines).decode() + "}"
+
+
+def _item_subjects(body_path: Path) -> set[bytes]:
+    items: set[bytes] = set()
+    with body_path.open("rb") as handle:
+        for line in handle:
+            if line.endswith(ITEM_TAIL) and TYPE_MARK in line:
+                items.add(line.split(b" ", 1)[0])
+    return items
+
+
+def _owned_lines(body_path: Path, end: int, subjects: AbstractSet[bytes]) -> Iterator[bytes]:
+    position = 0
+    with body_path.open("rb") as handle:
+        for line in handle:
+            position += len(line)
+            if position > end:
+                return
+            if _is_owned(line.split(b" ", 1)[0], subjects):
+                yield line
+
+
+def _cleanup(
+    client: StoreClient, body_path: Path, end: int, owned: frozenset[bytes], progress: Progress | None
+) -> int | StoreError:
+    subjects = owned | _item_subjects(body_path)
+    total = 0
+    for _ in _owned_lines(body_path, end, subjects):
+        total += 1
+    deleted = 0
+    chunk: list[bytes] = []
+    _note(progress, "deleting", 0, total)
+    for line in _owned_lines(body_path, end, subjects):
+        chunk.append(line)
+        if len(chunk) == DELETE_TRIPLES:
+            failed = client.update(_delete_text(chunk), "cleanup")
+            if failed is not None:
+                return failed
+            deleted += len(chunk)
+            chunk = []
+            _note(progress, "deleting", deleted, total)
+    if chunk:
+        failed = client.update(_delete_text(chunk), "cleanup")
+        if failed is not None:
+            return failed
+        deleted += len(chunk)
+        _note(progress, "deleting", deleted, total)
+    return deleted
+
+
+def _cancelled(
+    client: StoreClient,
+    path: Path,
+    body_path: Path,
+    batches: list[_Batch],
+    sent: _Sent,
+    owned: frozenset[bytes],
+    progress: Progress | None,
+) -> PushCancelled | PushError:
+    launched = batches[: sent.launched]
+    end = launched[-1].end if launched else 0
+    deleted = _cleanup(client, body_path, end, owned, progress) if launched else 0
+    if isinstance(deleted, StoreError):
+        return _failure(deleted, path)
+    return PushCancelled(str(path), sum(batch.triples for batch in launched), deleted)
+
+
 def _transfer(
     path: Path, client: StoreClient, progress: Progress | None, cancel: Cancel | None, started: float
-) -> PushResult | PushError:
+) -> PushResult | PushError | PushCancelled:
     size = path.stat().st_size if path.exists() else 0
     checked = _check(path, size, progress, cancel)
     if isinstance(checked, str):
@@ -262,16 +451,16 @@ def _transfer(
     if isinstance(before, StoreError):
         return _failure(before, path)
     with _scratch() as (out, body_path):
-        sent = _write_body(path, size, out, checked.end_time, progress, cancel)
+        batches = _write_body(path, size, out, checked.end_time, progress, cancel)
         out.close()
         ping = client.ask("health")
         if isinstance(ping, StoreError):
             return _failure(ping, path)
-        with body_path.open("rb") as body:
-            reader = _Reader(body, body_path.stat().st_size, "sending", progress, cancel)
-            posted = client.gsp_post(_Replay(reader), content_type="application/n-triples")
-    if isinstance(posted, StoreError):
-        return _failure(posted, path)
+        sent = _send_batches(body_path, batches, client, progress, cancel)
+        if sent.error is not None:
+            return _failure(sent.error, path)
+        if sent.cancelled:
+            return _cancelled(client, path, body_path, batches, sent, checked.owned, progress)
     end = checked.end_time
     ended = client.update(f"INSERT DATA {{ {end.subject} {end.predicate} {end.object} }}", "end-time")
     if isinstance(ended, StoreError):
@@ -279,7 +468,7 @@ def _transfer(
     after = _count(client)
     if isinstance(after, StoreError):
         return _failure(after, path)
-    return PushResult(sent, before, after, round((time.perf_counter() - started) * 1000, 1))
+    return PushResult(sent.confirmed, before, after, round((time.perf_counter() - started) * 1000, 1))
 
 
 def push(
@@ -289,7 +478,7 @@ def push(
     *,
     client: StoreClient | None = None,
     cancel: Cancel | None = None,
-) -> PushResult | PushError:
+) -> PushResult | PushError | PushCancelled:
     """Check, then upload `path` to the store; the end time goes last."""
     started = time.perf_counter()
     path = Path(path)
@@ -298,7 +487,7 @@ def push(
     try:
         outcome = _transfer(path, active, progress, cancel, started)
     except _CancelledError:
-        outcome = PushError("cancelled", str(path), f"Push of {path} stopped; no end time was sent.")
+        outcome = PushCancelled(str(path), 0, 0)
     finally:
         if owned:
             active.close()
@@ -306,7 +495,7 @@ def push(
     return outcome
 
 
-def _record(profile: StoreProfile, outcome: PushResult | PushError, started: float) -> None:
+def _record(profile: StoreProfile, outcome: PushResult | PushError | PushCancelled, started: float) -> None:
     log = structlog.get_logger()
     duration = round((time.perf_counter() - started) * 1000, 1)
     if isinstance(outcome, PushResult):
@@ -318,6 +507,15 @@ def _record(profile: StoreProfile, outcome: PushResult | PushError, started: flo
             duration_ms=duration,
         )
         return
-    quiet = outcome.kind in QUIET_KINDS or outcome.kind in ("refused", "cancelled")
+    if isinstance(outcome, PushCancelled):
+        log.warning(
+            "store.push",
+            **{"store.profile": profile.name, "error.kind": "cancelled"},
+            triples_sent=outcome.triples_sent,
+            triples_deleted=outcome.triples_deleted,
+            duration_ms=duration,
+        )
+        return
+    quiet = outcome.kind in QUIET_KINDS or outcome.kind == "refused"
     emit = log.warning if quiet else log.error
     emit("store.push", **{"store.profile": profile.name, "error.kind": outcome.kind}, duration_ms=duration)

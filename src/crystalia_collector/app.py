@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import time
@@ -32,8 +33,18 @@ app = typer.Typer(no_args_is_help=True)
 
 
 class ExitCode(IntEnum):
+    """Process exit codes; `push` uses the 10 to 13 range.
+
+    PUSH_FAILED: store, transport or batch error. REFUSED: file not pushable.
+    CANCELLED: SIGTERM or SIGINT, after cleanup. CONFIG: profile or extra missing.
+    """
+
     OK = 0
     ERROR = 1
+    PUSH_FAILED = 10
+    REFUSED = 11
+    CANCELLED = 12
+    CONFIG = 13
 
 
 @app.callback()
@@ -285,6 +296,29 @@ def merge(
         log.error("merge_failed", error=str(exc))
         sentry_sdk.capture_exception(exc)
         raise typer.Exit(code=ExitCode.ERROR) from exc
+
+
+@app.command()
+def push(
+    ttl: Path,
+    profile: Annotated[str, typer.Option("--profile", help="Store profile name")],
+    config: Annotated[Path | None, typer.Option("--config", help="Store config TOML (default: user config)")] = None,
+) -> None:
+    """Upload a finished survey Turtle file to the central store.
+
+    Stdout holds one JSON object per line: progress, then result, cancelled or error.
+    Human text goes to stderr. SIGTERM and SIGINT stop the push and delete what it sent.
+    """
+    try:
+        from crystalia_collector.store.command import run_push
+    except ImportError:
+        message = f"{ttl.resolve()}: the store extra is missing; run pip install 'crystalia-collector[store]'"
+        sys.stdout.write(json.dumps({"type": "error", "kind": "config", "message": message}) + "\n")
+        sys.stdout.flush()
+        sys.stderr.write(message + "\n")
+        raise typer.Exit(code=ExitCode.CONFIG) from None
+    code = ExitCode[run_push(ttl, profile, config, sys.stdout, sys.stderr)]
+    raise typer.Exit(code=code)
 
 
 @app.command(name="test-sentry")

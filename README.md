@@ -36,6 +36,9 @@ crystalia-collector run /abs/path/data -o catalog.ttl --method md5-8gb --partial
 
 # Merge annotate partitions into one catalog with one harvest record
 crystalia-collector merge tasks/listing_manifest.json out1.ttl out2.ttl -o catalog.ttl --root s3://my-bucket/path
+
+# Upload a finished survey to a central store (needs the store extra); JSON lines on stdout
+crystalia-collector push catalog.ttl --profile lab --config ~/.config/crystalia/store.toml
 ```
 
 Operator procedures (failure policy, patch-up, merge): [docs/runbook.md](docs/runbook.md).

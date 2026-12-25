@@ -19,7 +19,7 @@ class StoreError:
     engine_reply: str
 
 
-PUSH_KINDS = ("refused", "config", "auth", "unreachable", "timeout", "http", "rejected", "cancelled")
+PUSH_KINDS = ("refused", "config", "auth", "unreachable", "timeout", "http", "rejected")
 
 
 @dataclass(frozen=True)

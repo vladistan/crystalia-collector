@@ -3,10 +3,11 @@ import pyoxigraph
 import pytest
 from structlog.testing import capture_logs
 
+from crystalia_collector.store import push as push_module
 from crystalia_collector.store.errors import PushError
 from crystalia_collector.store.http import StoreClient
 from crystalia_collector.store.push import PushResult, push
-from tests.store.support import FakeStore, file_triples, write_ntriples, write_survey
+from tests.store.support import FakeStore, file_triples, write_ntriples, write_sized, write_survey
 from tests.store.test_http import make_profile
 
 END = "http://www.w3.org/ns/prov#endedAtTime"
@@ -125,7 +126,7 @@ def test_a_401_replay_sends_the_identical_bytes(tmp_path, temp_dir):
     assert bodies[0] == bodies[1] != b""
 
 
-def test_sending_reports_bytes_up_to_the_body_size(tmp_path, temp_dir):
+def test_sending_reports_triples_up_to_the_body_count(tmp_path, temp_dir):
     path = write_survey(tmp_path)
     seen = []
     fake = FakeStore()
@@ -136,7 +137,8 @@ def test_sending_reports_bytes_up_to_the_body_size(tmp_path, temp_dir):
     writing = [s for s in seen if s[0] == "writing"]
     assert writing[-1][1] == writing[-1][2] == path.stat().st_size
     sending = [s for s in seen if s[0] == "sending"]
-    assert sending[-1][1] == sending[-1][2] == len(fake.bodies("post")[0])
+    assert sending[0][1] == 0
+    assert sending[-1][1] == sending[-1][2] == fake.bodies("post")[0].count(b"\n")
 
 
 @pytest.mark.parametrize(
@@ -262,3 +264,67 @@ def test_an_ntriples_file_pushes_the_same_triples(tmp_path, temp_dir):
     result = run(path, fake)
     assert isinstance(result, PushResult)
     assert result.triples_sent == len(posted_triples(fake))
+
+
+def assert_end_time_after_every_batch(tmp_path):
+    fake = FakeStore()
+    result = run(write_sized(tmp_path, 25_000), fake)
+    kinds = fake.kinds()
+    assert isinstance(result, PushResult)
+    assert kinds.count("post") == 3
+    assert kinds.count("update") == 1
+    assert kinds.index("update") > max(i for i, kind in enumerate(kinds) if kind == "post")
+    assert kinds[-1] == "count"
+
+
+def test_end_time_runs_only_after_every_batch_returned(tmp_path, temp_dir):
+    assert_end_time_after_every_batch(tmp_path)
+
+
+def test_a_planted_early_end_time_fails_the_order_check(tmp_path, temp_dir, monkeypatch):
+    real = push_module._send_batches
+
+    def early(path, batches, client, progress, cancel):
+        client.update(f'INSERT DATA {{ <http://s> <{END}> "2026-01-01T00:00:00Z" }}', "end-time")
+        return real(path, batches, client, progress, cancel)
+
+    monkeypatch.setattr(push_module, "_send_batches", early)
+    with pytest.raises(AssertionError):
+        assert_end_time_after_every_batch(tmp_path)
+
+
+def refuse_connection(request):
+    raise httpx.ConnectError("down")
+
+
+@pytest.mark.parametrize("number", [1, 3], ids=["first", "last"])
+@pytest.mark.parametrize("failure", ["status", "transport"])
+def test_a_failed_batch_sends_no_end_time_and_no_delete(tmp_path, temp_dir, failure, number):
+    path = write_sized(tmp_path, 70_000 if number == 1 else 25_000)
+    fake = FakeStore()
+    fake.fail_post_at = number
+    if failure == "transport":
+        fake.fail_post_at = 0
+        fake.on_post = lambda request: refuse_connection(request) if len(fake.bodies("post")) == number else None
+    result = run(path, fake)
+    assert isinstance(result, PushError)
+    assert "update" not in fake.kinds()
+    assert str(path) in result.message
+    assert list(temp_dir.iterdir()) == []
+    assert not any(p == f"<{END}>" for _, p, _ in fake.triples())
+    if number == 1:
+        assert fake.kinds().count("post") <= 5
+
+
+def test_a_whole_file_retry_completes_a_survey_after_a_failed_batch(tmp_path, temp_dir):
+    path = write_sized(tmp_path, 25_000)
+    fake = FakeStore()
+    fake.fail_post_at = 2
+    assert isinstance(run(path, fake), PushError)
+    hidden = len(fake.store)
+    fake.fail_post_at = 0
+    result = run(path, fake)
+    assert isinstance(result, PushResult)
+    assert hidden < len(fake.store) == 25_001
+    assert fake.triples() >= {t for t in file_triples(path) if t[1] != f"<{END}>"}
+    assert any(p == f"<{END}>" for _, p, _ in fake.triples())

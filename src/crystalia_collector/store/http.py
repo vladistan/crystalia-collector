@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import dataclasses
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from types import TracebackType
 from typing import Any, Self
+from urllib.parse import quote
 
 import httpx
 import pyoxigraph
@@ -22,6 +24,14 @@ QUIET_KINDS = frozenset({"unreachable", "timeout", "auth"})
 
 class _BadReplyError(Exception):
     """The store answered 2xx with a body the client cannot read."""
+
+
+def gsp_target(url: str, graph: str | None) -> str:
+    """Graph Store Protocol (GSP) URL for the default or a named graph; keeps a query already in `url`."""
+    glue = "&" if "?" in url else "?"
+    if graph:
+        return f"{url}{glue}graph={quote(graph, safe='')}"
+    return f"{url}{glue}default"
 
 
 def _auth(profile: StoreProfile, password: str) -> httpx.Auth | None:
@@ -79,6 +89,8 @@ class StoreClient:
         self._ssm_client = ssm_client
         self._lock = threading.Lock()
         self._failure: StoreError | None = None
+        self._secret: str | None = None
+        self._transport = transport
         self._pending = bool(profile.password_ssm_parameter) and not profile.password
         self._client = httpx.Client(
             auth=None if self._pending else _auth(profile, profile.password),
@@ -115,10 +127,18 @@ class StoreClient:
                 f"{type(exc).__name__}"
             )
             return StoreError("config", query_kind, endpoint, None, message, "")
+        self._secret = password
         auth = _auth(profile, password)
         if auth is not None:
             self._client.auth = auth
         return None
+
+    def sibling(self) -> StoreClient:
+        """A client for the same profile with its own pool and auth state; safe to use in another thread."""
+        profile = self.profile
+        if self._secret is not None:
+            profile = dataclasses.replace(profile, password=self._secret, password_ssm_parameter="")
+        return StoreClient(profile, self._transport, self._ssm_client)
 
     def __enter__(self) -> Self:
         return self
@@ -167,13 +187,11 @@ class StoreClient:
         """POST a streamed body to the graph store; `upload_timeout` bounds read and write."""
         timeout = httpx.Timeout(self.profile.upload_timeout)
         url = self.profile.gsp_url
-        params = {"graph": graph} if graph else {"default": ""}
+        target = gsp_target(url, graph)
         return self._run(
             query_kind,
             url,
-            lambda: self._client.post(
-                url, content=body, params=params, headers={"content-type": content_type}, timeout=timeout
-            ),
+            lambda: self._client.post(target, content=body, headers={"content-type": content_type}, timeout=timeout),
             _no_body,
         )
 

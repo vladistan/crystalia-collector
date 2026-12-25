@@ -1,4 +1,6 @@
 import hashlib
+import json
+import math
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -29,6 +31,8 @@ class FakeStore:
             )
         self.requests = []
         self.post_status = 204
+        self.fail_post_at = 0
+        self.on_post = lambda request: None
         self.update_status = 204
         self.count_status = 200
         self.challenge_post = False
@@ -60,13 +64,10 @@ class FakeStore:
         self.on_post(request)
         if self.challenge_post and len(self.bodies("post")) == 1:
             return httpx.Response(401, headers={"www-authenticate": DIGEST})
-        if self.post_status >= 300:
-            return httpx.Response(self.post_status, text="no")
+        if self.post_status >= 300 or len(self.bodies("post")) == self.fail_post_at:
+            return httpx.Response(self.post_status if self.post_status >= 300 else 500, text="no")
         self.store.load(request.content, format=pyoxigraph.RdfFormat.N_TRIPLES)
         return httpx.Response(self.post_status)
-
-    def on_post(self, request):
-        return None
 
     def _query(self, text):
         kind = "ask" if text.startswith("ASK") else "count"
@@ -258,3 +259,135 @@ class DigestServer:
 
 
 COUNT_REPLY = b'{"head":{"vars":["n"]},"results":{"bindings":[{"n":{"type":"literal","value":"0"}}]}}'
+
+
+SHARED = "https://w3id.org/crystalia/data/d/shared"
+SURVEY_IRI = "https://w3id.org/crystalia/data/s1"
+CATALOG_IRI = "https://w3id.org/crystalia/data/c1"
+ITEM_IRI = "https://w3id.org/crystalia/data/i/{:09d}"
+
+
+def write_sized(folder, triples, name="sized.ttl"):
+    """Write a survey whose push body holds exactly `triples` triples, one shared descriptor first."""
+    items, extra = divmod(triples - 7, 2)
+    path = folder / name
+    with path.open("w", encoding="utf-8") as out:
+        out.write(HEADER)
+        if extra:
+            out.write(f'<{SURVEY_IRI}> rdfs:comment "extra" .\n')
+        out.write(f'<{SHARED}> a crys:Descriptor ; rdfs:label "shared" .\n')
+        for number in range(items):
+            link = f" ; crys:hasDescriptor <{SHARED}>" if number == 0 else ""
+            out.write(f'<{ITEM_IRI.format(number)}> a crys:Item ; rdfs:label "item {number}"{link} .\n')
+    return path
+
+
+def parse_nt(data):
+    quads = pyoxigraph.parse(data, format=pyoxigraph.RdfFormat.N_TRIPLES)
+    return {(str(q.subject), str(q.predicate), str(q.object)) for q in quads}
+
+
+def preload_second_survey(fake):
+    """Add a complete survey that uses the shared descriptor."""
+    crys = "https://w3id.org/crystalia/"
+    rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+    label = "http://www.w3.org/2000/01/rdf-schema#label"
+    survey = f"{crys}data/s2"
+    rows = [
+        f"<{survey}> <{rdf_type}> <{crys}Survey> .",
+        f'<{survey}> <http://www.w3.org/ns/prov#endedAtTime> "2026-02-02T00:00:00Z" .',
+        f"<{crys}data/i/other> <{crys}hasDescriptor> <{SHARED}> .",
+        f'<{SHARED}> <{label}> "shared" .',
+        f"<{SHARED}> <{rdf_type}> <{crys}Descriptor> .",
+    ]
+    fake.store.load("\n".join(rows).encode(), format=pyoxigraph.RdfFormat.N_TRIPLES)
+
+
+def batch_count(triples, size=10_000):
+    return math.ceil(triples / size)
+
+
+class ToyStore:
+    """A loopback store over an in-memory graph; `hold` keeps every batch open until `release`."""
+
+    def __init__(self, hold=False):
+        self.store = pyoxigraph.Store()
+        self.release = threading.Event()
+        if not hold:
+            self.release.set()
+        self.lock = threading.Lock()
+        self.started = 0
+        self.requests = 0
+        self.updates = []
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                return None
+
+            def do_POST(self):
+                outer.serve(self)
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.httpd.server_address[1]
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.release.set()
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.thread.join()
+
+    def config_text(self, name="lab"):
+        base = f"http://127.0.0.1:{self.port}"
+        return (
+            f'default_endpoint = "{name}"\n[endpoints.{name}]\nurl = "{base}/query"\n'
+            f'update_url = "{base}/update"\ngsp_url = "{base}/store"\nendpoint_type = "generic"\n'
+        )
+
+    def serve(self, handler):
+        body = self.read(handler)
+        with self.lock:
+            self.requests += 1
+        if handler.path.startswith("/store"):
+            with self.lock:
+                self.started += 1
+            self.release.wait(timeout=60)
+            self.store.load(body, format=pyoxigraph.RdfFormat.N_TRIPLES)
+            self.reply(handler, 204, b"")
+        elif handler.path == "/update":
+            with self.lock:
+                self.updates.append(body.decode())
+            self.store.update(body.decode())
+            self.reply(handler, 204, b"")
+        elif body.startswith(b"ASK"):
+            self.reply(handler, 200, b'{"head":{},"boolean":true}')
+        else:
+            self.reply(handler, 200, self.store.query(body.decode()).serialize(format=JSON))
+
+    def read(self, handler):
+        data = b""
+        if handler.headers.get("Transfer-Encoding") == "chunked":
+            while size := int(handler.rfile.readline().strip() or b"0", 16):
+                data += handler.rfile.read(size)
+                handler.rfile.readline()
+            handler.rfile.readline()
+            return data
+        return handler.rfile.read(int(handler.headers.get("Content-Length", "0")))
+
+    def reply(self, handler, status, body):
+        handler.send_response(status)
+        handler.send_header("Content-Type", "application/sparql-results+json")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+
+def jsonl(text):
+    return [json.loads(line) for line in text.splitlines()]
