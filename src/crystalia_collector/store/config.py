@@ -29,7 +29,10 @@ def safe_url(url: str) -> str:
 
 @dataclass(frozen=True, repr=False)
 class StoreProfile:
-    """One store endpoint; repr and str never show the password."""
+    """One store endpoint; repr and str never show the password.
+
+    `password_ssm_parameter` names an AWS Systems Manager (SSM) SecureString read at connect time.
+    """
 
     name: str
     url: str
@@ -42,6 +45,9 @@ class StoreProfile:
     username: str
     password: str
     database: str
+    password_ssm_parameter: str = ""
+    aws_profile: str = ""
+    aws_region: str = ""
 
     def describe(self) -> str:
         """Profile name and query URL, without credentials."""
@@ -122,6 +128,14 @@ def _build(name: str, table: dict[str, Any], data: dict[str, Any], where: str) -
     if auth not in AUTH_TYPES:
         return fail(f"auth_type {auth!r} is not one of {', '.join(AUTH_TYPES)}.")
     username = str(table.get("username", ""))
+    ssm: dict[str, str] = {}
+    for key in ("password_ssm_parameter", "aws_profile", "aws_region"):
+        value = table.get(key, "")
+        if not isinstance(value, str):
+            return fail(f"{key} must be a string.")
+        ssm[key] = value
+    if table.get("password") and ssm["password_ssm_parameter"]:
+        return fail("set either password or password_ssm_parameter, not both.")
     if auth != "none" and not username:
         return fail(f"auth_type {auth} needs a username.")
     timeouts: dict[str, float] = {}
@@ -145,6 +159,7 @@ def _build(name: str, table: dict[str, Any], data: dict[str, Any], where: str) -
         username=username,
         password=str(table.get("password", "")),
         database=str(table.get("database", "")),
+        **ssm,
     )
 
 

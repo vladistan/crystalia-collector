@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from types import TracebackType
@@ -23,12 +24,19 @@ class _BadReplyError(Exception):
     """The store answered 2xx with a body the client cannot read."""
 
 
-def _auth(profile: StoreProfile) -> httpx.Auth | None:
+def _auth(profile: StoreProfile, password: str) -> httpx.Auth | None:
     if profile.auth_type == "basic":
-        return httpx.BasicAuth(profile.username, profile.password)
+        return httpx.BasicAuth(profile.username, password)
     if profile.auth_type == "digest":
-        return httpx.DigestAuth(profile.username, profile.password)
+        return httpx.DigestAuth(profile.username, password)
     return None
+
+
+def _ssm_client(aws_profile: str, aws_region: str) -> Any:
+    import boto3
+
+    session = boto3.Session(profile_name=aws_profile or None)
+    return session.client("ssm", region_name=aws_region or None)
 
 
 def _parse_select(response: httpx.Response) -> list[dict[str, str]]:
@@ -64,9 +72,53 @@ def _no_body(_response: httpx.Response) -> None:
 class StoreClient:
     """One reusable connection pool for a profile; every call returns a value or a StoreError."""
 
-    def __init__(self, profile: StoreProfile, transport: httpx.BaseTransport | None = None) -> None:
+    def __init__(
+        self, profile: StoreProfile, transport: httpx.BaseTransport | None = None, ssm_client: Any = None
+    ) -> None:
         self.profile = profile
-        self._client = httpx.Client(auth=_auth(profile), timeout=profile.timeout, transport=transport)
+        self._ssm_client = ssm_client
+        self._lock = threading.Lock()
+        self._failure: StoreError | None = None
+        self._pending = bool(profile.password_ssm_parameter) and not profile.password
+        self._client = httpx.Client(
+            auth=None if self._pending else _auth(profile, profile.password),
+            timeout=profile.timeout,
+            transport=transport,
+        )
+
+    def __repr__(self) -> str:
+        return f"StoreClient({self.profile.describe()!r})"
+
+    def _resolve(self, query_kind: str, endpoint: str) -> StoreError | None:
+        """Fetch the AWS parameter store password once; later calls reuse the outcome."""
+        if not self._pending and self._failure is None:
+            return None
+        with self._lock:
+            if self._pending:
+                self._failure = self._fetch_password(query_kind, endpoint)
+                self._pending = False
+            failure = self._failure
+        if failure is None:
+            return None
+        return StoreError("config", query_kind, endpoint, None, failure.message, "")
+
+    def _fetch_password(self, query_kind: str, endpoint: str) -> StoreError | None:
+        profile = self.profile
+        try:
+            client = self._ssm_client or _ssm_client(profile.aws_profile, profile.aws_region)
+            reply = client.get_parameter(Name=profile.password_ssm_parameter, WithDecryption=True)
+            password = str(reply["Parameter"]["Value"])
+        except Exception as exc:  # any AWS failure becomes a config error
+            message = (
+                f"{profile.name}: cannot read password from SSM parameter {profile.password_ssm_parameter} "
+                f"(AWS profile {profile.aws_profile or 'default'}, region {profile.aws_region or 'default'}): "
+                f"{type(exc).__name__}"
+            )
+            return StoreError("config", query_kind, endpoint, None, message, "")
+        auth = _auth(profile, password)
+        if auth is not None:
+            self._client.auth = auth
+        return None
 
     def __enter__(self) -> Self:
         return self
@@ -147,6 +199,10 @@ class StoreClient:
     ) -> T | StoreError:
         endpoint = safe_url(url)
         started = time.perf_counter()
+        unresolved = self._resolve(query_kind, endpoint)
+        if unresolved is not None:
+            self._record(query_kind, endpoint, None, None, started, unresolved)
+            return unresolved
         with sentry_sdk.start_span(op="http.client", name="store.request") as span:
             span.set_data("query.kind", query_kind)
             span.set_data("store.profile", self.profile.name)
