@@ -83,13 +83,6 @@ def test_ssm_field_must_be_string(tmp_path, key):
     assert key in err.message
 
 
-def test_password_and_ssm_together_is_refused(tmp_path):
-    err = load_profile(write(tmp_path, TOML + SSM_FIELDS + 'password = "x"\n'))
-    assert isinstance(err, StoreError)
-    assert err.kind == "config"
-    assert "not both" in err.message
-
-
 def test_passwordless_file_with_wide_mode_loads(tmp_path):
     assert isinstance(load_profile(write(tmp_path, TOML + SSM_FIELDS, mode=0o644)), StoreProfile)
 

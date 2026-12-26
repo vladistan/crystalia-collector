@@ -1,3 +1,4 @@
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -197,47 +198,34 @@ def test_bad_timeout_is_config_error(tmp_path, field, value):
 
 ML = (
     'default_endpoint = "ml"\n[endpoints.ml]\nurl = "http://h:8000/v1/graphs/sparql"\n'
-    'endpoint_type = "marklogic"\nauth_type = "digest"\nusername = "bob"\npassword = "s3cret"\ndatabase = "db1"\n'
+    'endpoint_type = "marklogic"\nauth_type = "digest"\nusername = "bob"\ndatabase = "db1"\n'
 )
 
 
 def test_credentials_and_database_are_read(tmp_path):
     profile = load_profile(write(tmp_path, ML))
-    assert (profile.auth_type, profile.username, profile.password, profile.database) == (
-        "digest",
-        "bob",
-        "s3cret",
-        "db1",
-    )
+    assert (profile.auth_type, profile.username, profile.password, profile.database) == ("digest", "bob", "", "db1")
 
 
-@pytest.mark.parametrize(
-    "mode", [0o644, 0o660, 0o604, 0o700], ids=["group-other-read", "group-write", "other-read", "exec"]
-)
-def test_password_file_with_wide_mode_is_refused(tmp_path, mode):
-    path = write(tmp_path, ML, mode=mode)
+OTHER = '[endpoints.other]\nurl = "http://h/query"\nendpoint_type = "oxigraph"\n'
+
+
+@pytest.mark.parametrize("value", ['"s3cret"', '""'], ids=["filled", "empty"])
+@pytest.mark.parametrize(("text", "profile"), [(ML, "ml"), (ML + OTHER, "other")], ids=["active", "unused"])
+def test_plaintext_password_is_refused(tmp_path, text, profile, value):
+    path = write(tmp_path, f"{text}password = {value}\n")
     err = load_profile(path)
     assert isinstance(err, StoreError)
     assert err.kind == "config"
-    assert "chmod 600" in err.message
+    assert "password_ssm_parameter" in err.message
+    assert repr(profile) in err.message
     assert str(path) in err.message
     assert "s3cret" not in err.message
 
 
-@pytest.mark.parametrize("mode", [0o600, 0o400], ids=["600", "400"])
-def test_password_file_with_narrow_mode_is_read(tmp_path, mode):
+@pytest.mark.parametrize("mode", [0o600, 0o644], ids=["600", "644"])
+def test_config_without_a_password_is_read_at_any_mode(tmp_path, mode):
     assert isinstance(load_profile(write(tmp_path, ML, mode=mode)), StoreProfile)
-
-
-def test_wide_mode_without_password_is_read(tmp_path):
-    assert isinstance(load_profile(write(tmp_path, OXI, mode=0o644)), StoreProfile)
-
-
-def test_wide_mode_with_password_in_unused_profile_is_refused(tmp_path):
-    text = OXI + '[endpoints.other]\nurl = "http://h/query"\nendpoint_type = "oxigraph"\npassword = "x"\n'
-    err = load_profile(write(tmp_path, text, mode=0o644))
-    assert isinstance(err, StoreError)
-    assert "chmod 600" in err.message
 
 
 def test_auth_needs_a_username(tmp_path):
@@ -255,7 +243,7 @@ def test_unknown_auth_type_is_config_error(tmp_path):
 
 
 def test_repr_str_and_describe_hide_password(tmp_path):
-    profile = load_profile(write(tmp_path, ML))
+    profile = dataclasses.replace(load_profile(write(tmp_path, ML)), password="s3cret")
     for text in (repr(profile), str(profile), profile.describe(), f"{profile}"):
         assert "s3cret" not in text
     assert profile.describe() == "ml http://h:8000/v1/graphs/sparql"

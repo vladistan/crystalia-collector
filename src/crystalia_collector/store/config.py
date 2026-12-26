@@ -92,12 +92,11 @@ def load_profile(path: Path | None = None, env: Mapping[str, str] | None = None)
     for key, value in endpoints.items():
         if not isinstance(value, dict):
             return fail(f"Store config {where}: profile {key!r} must be a table.")
-    try:
-        wide = bool(path.stat().st_mode & 0o177)
-    except OSError as exc:
-        return fail(f"Cannot read store config {where}: {exc}")
-    if wide and _holds_password(endpoints):
-        return fail(f"Store config {where} holds a password and is readable by others. Run: chmod 600 {where}")
+        if "password" in value:
+            return fail(
+                f"Store config {where}: profile {key!r} has a password field. "
+                "Remove it and set password_ssm_parameter to an AWS SSM parameter name."
+            )
 
     name = env.get(PROFILE_ENV) or data.get("default_endpoint")
     if not isinstance(name, str) or not name:
@@ -106,10 +105,6 @@ def load_profile(path: Path | None = None, env: Mapping[str, str] | None = None)
     if table is None:
         return fail(f"Store config {where} has no profile named {name!r}.")
     return _build(name, table, data, where)
-
-
-def _holds_password(endpoints: dict[str, Any]) -> bool:
-    return any(t.get("password") for t in endpoints.values())
 
 
 def _build(name: str, table: dict[str, Any], data: dict[str, Any], where: str) -> StoreProfile | StoreError:
@@ -134,8 +129,6 @@ def _build(name: str, table: dict[str, Any], data: dict[str, Any], where: str) -
         if not isinstance(value, str):
             return fail(f"{key} must be a string.")
         ssm[key] = value
-    if table.get("password") and ssm["password_ssm_parameter"]:
-        return fail("set either password or password_ssm_parameter, not both.")
     if auth != "none" and not username:
         return fail(f"auth_type {auth} needs a username.")
     timeouts: dict[str, float] = {}
@@ -157,7 +150,7 @@ def _build(name: str, table: dict[str, Any], data: dict[str, Any], where: str) -
         upload_timeout=timeouts["upload_timeout"],
         auth_type=auth,
         username=username,
-        password=str(table.get("password", "")),
+        password="",
         database=str(table.get("database", "")),
         **ssm,
     )
